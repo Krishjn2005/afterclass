@@ -1,0 +1,207 @@
+import { cookies } from "next/headers";
+import { get, put, del } from "@vercel/blob";
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+} from "@simplewebauthn/server";
+import { createHash, randomUUID } from "node:crypto";
+import { SignJWT, jwtVerify } from "jose";
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+const enabled = () =>
+  !!(process.env.SESSION_SECRET && process.env.BLOB_READ_WRITE_TOKEN);
+const send = (o, status = 200) =>
+  Response.json(o, {
+    status,
+    headers: { "Cache-Control": "no-store, private" },
+  });
+const key = () => new TextEncoder().encode(process.env.SESSION_SECRET);
+const base = { httpOnly: true, secure: true, sameSite: "lax", path: "/" };
+const auth = "__Host-aclogin",
+  pending = "__Host-acchallenge";
+async function sign(name, payload, ttl, origin) {
+  const token = await new SignJWT(payload)
+    .setProtectedHeader({ alg: "HS256" })
+    .setAudience(origin)
+    .setIssuer(name)
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + ttl)
+    .sign(key());
+  (await cookies()).set(name, token, { ...base, maxAge: ttl });
+}
+async function verify(name, origin) {
+  const value = (await cookies()).get(name)?.value;
+  if (!value || !enabled()) return null;
+  try {
+    return (
+      await jwtVerify(value, key(), {
+        issuer: name,
+        audience: origin,
+        algorithms: ["HS256"],
+      })
+    ).payload;
+  } catch {
+    return null;
+  }
+}
+const read = async (path) => {
+  const item = await get(path, { access: "private", useCache: false });
+  return item
+    ? { data: await new Response(item.stream).json(), etag: item.blob.etag }
+    : null;
+};
+const write = (path, data, opts = {}) =>
+  put(path, JSON.stringify(data), {
+    access: "private",
+    addRandomSuffix: false,
+    contentType: "application/json",
+    ...opts,
+  });
+const same = (req) =>
+  req.headers.get("origin") === new URL(req.url).origin &&
+  req.headers.get("x-afterclass") === "student";
+const stateKey = (id) => "profiles/" + id + ".json";
+export async function GET(req) {
+  const session = await verify(auth, new URL(req.url).origin);
+  if (!session) return send({ passkey: enabled() });
+  const state = (await read(stateKey(session.sub)))?.data || null;
+  return send({
+    name: state?.profile?.name || "Student",
+    state,
+    signOut: "local",
+  });
+}
+export async function PUT(req) {
+  if (!same(req)) return send({}, 403);
+  const session = await verify(auth, new URL(req.url).origin);
+  if (!session) return send({}, 401);
+  const body = await req.text();
+  if (body.length > 200000) return send({}, 413);
+  let data;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return send({}, 400);
+  }
+  if (data === null) {
+    await del(stateKey(session.sub));
+    return send({ ok: true });
+  }
+  if (
+    !Array.isArray(data?.saved) ||
+    !Array.isArray(data?.steps) ||
+    !data.stages ||
+    typeof data.stages !== "object"
+  )
+    return send({}, 400);
+  await write(stateKey(session.sub), data, { allowOverwrite: true });
+  return send({ ok: true });
+}
+export async function POST(req) {
+  if (!same(req) || !enabled()) return send({}, 403);
+  const jar = await cookies(),
+    { origin, hostname: rpID } = new URL(req.url);
+  try {
+    const body = await req.text();
+    if (body.length > 48000) return send({}, 413);
+    const { action, response } = JSON.parse(body);
+    if (action === "logout") {
+      jar.set(auth, "", { ...base, maxAge: 0 });
+      return send({ ok: true });
+    }
+    if (!["register", "login"].includes(action)) return send({}, 400);
+    if (!response) {
+      const id = randomUUID();
+      const options =
+        action === "register"
+          ? await generateRegistrationOptions({
+              rpID,
+              rpName: "Afterclass",
+              userName: "Student " + id.slice(0, 8),
+              userID: new TextEncoder().encode(id),
+              attestationType: "none",
+              authenticatorSelection: {
+                residentKey: "required",
+                userVerification: "required",
+              },
+            })
+          : await generateAuthenticationOptions({
+              rpID,
+              userVerification: "required",
+            });
+      await sign(
+        pending,
+        { id, action, nonce: options.challenge },
+        180,
+        origin,
+      );
+      return send(options);
+    }
+    const challenge = await verify(pending, origin);
+    jar.set(pending, "", { ...base, maxAge: 0 });
+    if (
+      !challenge ||
+      challenge.action !== action ||
+      typeof response.id !== "string" ||
+      !/^[a-zA-Z0-9_-]{8,2048}$/.test(response.id)
+    )
+      return send({}, 401);
+    const common = {
+      response,
+      expectedChallenge: challenge.nonce,
+      expectedOrigin: origin,
+      expectedRPID: rpID,
+      requireUserVerification: true,
+    };
+    const file =
+      "credentials/" +
+      createHash("sha256")
+        .update(origin + "/" + response.id)
+        .digest("hex") +
+      ".json";
+    let id = challenge.id;
+    if (action === "register") {
+      const result = await verifyRegistrationResponse(common);
+      if (!result.verified) return send({}, 401);
+      const c = result.registrationInfo.credential;
+      if (c.id !== response.id) return send({}, 401);
+      await write(file, {
+        id,
+        publicKey: Buffer.from(c.publicKey).toString("base64url"),
+        counter: c.counter,
+        used: [],
+      });
+    } else {
+      const prior = await read(file);
+      if (!prior) return send({}, 401);
+      const record = prior.data;
+      const result = await verifyAuthenticationResponse({
+        ...common,
+        credential: {
+          id: response.id,
+          publicKey: new Uint8Array(Buffer.from(record.publicKey, "base64url")),
+          counter: record.counter,
+        },
+      });
+      if (!result.verified || record.used.some((a) => a.id === challenge.id))
+        return send({}, 401);
+      const used = record.used.filter((a) => a.exp > Date.now() / 1000);
+      used.push({ id: challenge.id, exp: challenge.exp });
+      await write(
+        file,
+        { ...record, counter: result.authenticationInfo.newCounter, used },
+        { ifMatch: prior.etag },
+      );
+      id = record.id;
+    }
+    await sign(auth, { sub: id }, 7 * 86400, origin);
+    return send({ ok: true });
+  } catch {
+    return send(
+      { error: "Passkey verification failed. Try again on the original site." },
+      400,
+    );
+  }
+}

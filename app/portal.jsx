@@ -1,0 +1,1587 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import {
+  Compass,
+  BookOpen,
+  TrendingUp,
+  Landmark,
+  Bookmark,
+  Search,
+  MapPin,
+  ChevronDown,
+  Clock3,
+  BriefcaseBusiness,
+  Laptop,
+  SlidersHorizontal,
+  X,
+  Video,
+  Code2,
+  ChartNoAxesCombined,
+  CalendarDays,
+  Check,
+  GraduationCap,
+  LayoutGrid,
+  UserRound,
+  PencilLine,
+  PenTool,
+  Play,
+  Shapes,
+  AudioLines,
+  Fingerprint,
+  FolderOpen,
+} from "lucide-react";
+import {
+  roles,
+  types,
+  fields,
+  paths,
+  groups,
+  cities,
+  current,
+  score,
+  links,
+  checked,
+  nearby,
+  local,
+  net,
+  indiaDate,
+} from "./data";
+import { passkey } from "./account";
+const nav = [
+  ["Explore", Compass],
+  ["Skill radar", TrendingUp],
+  ["Learn", BookOpen],
+  ["Govt schemes", Landmark],
+  ["Saved", Bookmark],
+];
+const kinds = [
+  ["All", LayoutGrid],
+  ["Internships", BriefcaseBusiness],
+  ["Freelance", Laptop],
+  ["Part-time", Clock3],
+  ["Government", Landmark],
+];
+const icons = [
+  Code2,
+  PenTool,
+  ChartNoAxesCombined,
+  AudioLines,
+  PencilLine,
+  Video,
+  GraduationCap,
+  BriefcaseBusiness,
+  Shapes,
+];
+const filters = {
+  kind: "All",
+  area: "All locations",
+  field: "All fields",
+  source: "All sources",
+  paid: false,
+  min: 0,
+};
+const empty = { saved: [], stages: {}, steps: [] },
+  guest = "afterclass-guest-v1",
+  profile = {
+    city: "Pune",
+    name: "",
+    types: [],
+    fields: [],
+    skills: [],
+    year: "Select year",
+    hours: "Flexible",
+  };
+const toggle = (list, v) =>
+  list.includes(v) ? list.filter((a) => a !== v) : [...list, v];
+const money = (v) => "₹" + Math.round(v).toLocaleString("en-IN");
+const stageNames = ["Saved", "Applied", "Interview", "Offer", "Closed"];
+function Link({ url, children, cls }) {
+  return /^https:\/\//.test(url) ? (
+    <a href={url} className={cls} rel="noopener noreferrer" target="_blank">
+      {children}
+    </a>
+  ) : null;
+}
+function Boards({ items }) {
+  return (
+    <div className="choices">
+      {items.map(([name, url]) => (
+        <Link key={name} url={url}>
+          {name}
+        </Link>
+      ))}
+    </div>
+  );
+}
+function Select({ value, items, change, label }) {
+  return (
+    <span className="select">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => change(e.target.value)}
+      >
+        {items.map((s) => (
+          <option key={s}>{s}</option>
+        ))}
+      </select>
+      <ChevronDown size={16} />
+    </span>
+  );
+}
+function Options({ items, list, change }) {
+  return (
+    <div className="choices">
+      {items.map((s) => (
+        <button
+          key={s}
+          type="button"
+          aria-pressed={list.includes(s)}
+          onClick={() => change(toggle(list, s))}
+        >
+          {s}
+        </button>
+      ))}
+    </div>
+  );
+}
+function Mark({ r }) {
+  const idx = fields.indexOf(r.field),
+    Icon = r.type === "Government" ? Landmark : icons[idx] || Laptop;
+  return (
+    <span className={"mark field" + idx + " " + r.id} aria-hidden>
+      {r.id === "auto" ? (
+        <svg width="36" viewBox="0 0 40 40" fill="currentColor">
+          <path d="M5 30 17 9q3-5 6 0l12 21h-7l-8-14-8 14Z M17 30l4-7 4 7Z" />
+        </svg>
+      ) : r.id === "enc" ? (
+        <svg width="36" viewBox="0 0 40 40" fill="currentColor">
+          <path d="M7 8h27l-6 6H7zm0 9h22l-6 6H7zm0 9h27l-6 6H7z" />
+        </svg>
+      ) : r.id === "reels" ? (
+        <svg
+          width="30"
+          viewBox="0 0 36 36"
+          stroke="currentColor"
+          strokeWidth="2.6"
+          fill="none"
+        >
+          <rect x="3" y="3" rx="8" width="30" height="30" />
+          <path d="M4 13h28M10 3l6 10M21 3l6 10" />
+          <path
+            d="m16 19 6 4-6 4z"
+            strokeLinejoin="round"
+            fill="currentColor"
+          />
+        </svg>
+      ) : (
+        <Icon size={24} />
+      )}
+    </span>
+  );
+}
+function Pay({ r }) {
+  return (
+    <span className="pay">
+      {r.pay ? (
+        <>
+          <b>
+            {money(r.pay)}
+            {r.high ? "–" + r.high.toLocaleString("en-IN") : ""}
+          </b>{" "}
+          / {r.unit}
+        </>
+      ) : (
+        <b>{r.unit}</b>
+      )}
+    </span>
+  );
+}
+function Dialog({ name, close, children }) {
+  const ref = useRef();
+  useEffect(() => {
+    const box = ref.current;
+    box.showModal();
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = "";
+      box.close();
+    };
+  }, []);
+  return (
+    <dialog
+      aria-label={name}
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+    >
+      <div>
+        <div className="top">
+          <strong>{name}</strong>
+          <button aria-label="Close" className="icon" onClick={close}>
+            <X />
+          </button>
+        </div>
+        <div className="inside">{children}</div>
+      </div>
+    </dialog>
+  );
+}
+export default function Portal({ initial }) {
+  const [page, setPage] = useState(0),
+    [modal, open] = useState(""),
+    [city, setCity] = useState("Pune"),
+    [date, setDate] = useState(initial),
+    [role, pick] = useState(roles[0]),
+    [path, choose] = useState(paths.web);
+  const [account, auth] = useState({}),
+    [data, update] = useState(empty),
+    [draft, edit] = useState(profile),
+    [ready, init] = useState(false),
+    [error, fail] = useState(""),
+    [status, note] = useState(""),
+    [notice, tell] = useState("");
+  const [f, filter] = useState(filters),
+    [d, set] = useState(filters),
+    [term, type] = useState(""),
+    [q, query] = useState(""),
+    [order, sort] = useState("Recommended"),
+    [limit, show] = useState(6),
+    [stage, select] = useState("All"),
+    [courses, find] = useState(""),
+    [custom, enter] = useState("");
+  const [feeds, load] = useState({ jobs: [], boards: -1 }),
+    [hours, h] = useState(5),
+    [fees, fee] = useState(0),
+    [cost, travel] = useState(0);
+  const queue = useRef(Promise.resolve()),
+    timer = useRef(),
+    results = useRef();
+  const name = data.profile?.name || account.name;
+  function toast(t) {
+    tell(t);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => tell(""), 2900);
+  }
+  useEffect(() => {
+    let alive = true;
+    async function start() {
+      let a = {},
+        s = empty;
+      try {
+        const res = await fetch("/api/student", { cache: "no-store" });
+        if (!res.ok) throw Error();
+        a = await res.json();
+      } catch {
+        fail("Account sync is unavailable. You can still explore as a guest.");
+      }
+      if (!alive) return;
+      if (a.name) s = a.state || empty;
+      else
+        try {
+          s = JSON.parse(localStorage.getItem(guest)) || empty;
+        } catch {}
+      auth(a);
+      update(s);
+      if (s.profile) setCity(s.profile.city);
+      if (a.name && !s.profile) {
+        edit({ ...profile, name: a.name === "Student" ? "" : a.name });
+        try {
+          if (sessionStorage.getItem("afterclass-setup")) {
+            open("Your profile");
+            sessionStorage.removeItem("afterclass-setup");
+          }
+        } catch {}
+      }
+      init(true);
+    }
+    start();
+    function refresh() {
+      setDate(indiaDate());
+      fetch("/api/openings")
+        .then((r) => r.json())
+        .then((x) => {
+          if (alive && Array.isArray(x.jobs)) load(x);
+        })
+        .catch(() => load({ jobs: [], boards: 0 }));
+    }
+    refresh();
+    const id = setInterval(refresh, 1800000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+  function save(s, erase = false) {
+    if (!ready) return;
+    update(s);
+    if (account.name)
+      queue.current = queue.current
+        .then(async () => {
+          const r = await fetch("/api/student", {
+            method: "PUT",
+            headers: {
+              "X-Afterclass": "student",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(erase ? null : s),
+          });
+          if (!r.ok) throw Error();
+          fail("");
+        })
+        .catch(() =>
+          fail(
+            "Changes could not sync. Check your connection or sign in again.",
+          ),
+        );
+    else
+      try {
+        if (erase) localStorage.removeItem(guest);
+        else localStorage.setItem(guest, JSON.stringify(s));
+      } catch {
+        fail("Storage unavailable. Changes only last for this visit.");
+      }
+  }
+  function prefs() {
+    edit(
+      data.profile || {
+        ...profile,
+        city,
+        name: account.name === "Student" ? "" : account.name || "",
+      },
+    );
+    open("Your profile");
+  }
+  async function sign(action) {
+    note("Follow the instructions on your device.");
+    try {
+      await queue.current;
+      await passkey(action);
+    } catch (e) {
+      note(
+        e.name === "NotAllowedError"
+          ? "Passkey cancelled or unavailable. You can also continue as a guest."
+          : e.message,
+      );
+    }
+  }
+  function reset() {
+    show(6);
+    filter(filters);
+    type("");
+    query("");
+    sort("Recommended");
+    select("All");
+    find("");
+  }
+  function go(i) {
+    reset();
+    open("");
+    setPage(i);
+    window.scrollTo(0, 0);
+  }
+  function search(v, clear = false) {
+    if (clear) reset();
+    open("");
+    type(v);
+    query(v.trim());
+    setPage(0);
+    show(6);
+    setTimeout(
+      () => results.current?.scrollIntoView({ behavior: "smooth" }),
+      50,
+    );
+  }
+  function learn(p) {
+    choose(p);
+    open("Learning path");
+  }
+  function cityDialog() {
+    enter("");
+    open("Choose a location");
+  }
+  function move(c) {
+    setCity(c);
+    filter({ ...f, area: "All locations", source: "All sources" });
+    show(6);
+    open("");
+    if (data.profile) save({ ...data, profile: { ...data.profile, city: c } });
+  }
+  function showJob(r) {
+    pick(r);
+    h(5);
+    fee(0);
+    travel(0);
+    open("Opportunity details");
+  }
+  const saved = (r) => data.saved.some((x) => x.id === r.id);
+  function bookmark(r) {
+    const on = saved(r),
+      stages = { ...data.stages };
+    if (on) delete stages[r.id];
+    save({
+      ...data,
+      stages,
+      saved: on ? data.saved.filter((x) => x.id !== r.id) : [r, ...data.saved],
+    });
+    toast(on ? "Removed from saved" : "Saved to your shortlist");
+  }
+  const candidates = [
+    ...roles,
+    ...feeds.jobs.filter(
+      (x) => !roles.some((r) => r.url === x.url && current(r, date)),
+    ),
+  ].filter((r) => current(r, date) && nearby(r, city));
+  const monthly = (r) => (r.unit === "month" ? r.pay : 0);
+  const matches = candidates
+    .filter((r) => {
+      if (
+        f.kind !== "All" &&
+        r.type !== f.kind &&
+        !(f.kind === "Internship" && ["cube", "lim"].includes(r.id))
+      )
+        return false;
+      if (
+        (f.area === "Remote only" && r.city !== "Remote") ||
+        (f.area === "In my city" && !local(r, city))
+      )
+        return false;
+      if (
+        (f.field !== "All fields" && f.field !== r.field) ||
+        (f.source !== "All sources" && f.source !== r.via) ||
+        (f.paid && !r.pay) ||
+        monthly(r) < f.min
+      )
+        return false;
+      const text = [
+        r.title,
+        r.company,
+        r.city,
+        r.field,
+        r.type,
+        r.via,
+        r.body,
+        ...r.skills,
+        ...r.needs,
+        paths[r.path].topics,
+        paths[r.path].title,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return q
+        .toLowerCase()
+        .replace(/internships?/g, "intern")
+        .replace(/\bmern\b/g, "web")
+        .split(/\s+/)
+        .every((word) => text.includes(word));
+    })
+    .sort((a, b) =>
+      order === "Monthly pay"
+        ? monthly(b) - monthly(a)
+        : order === "Closing soon"
+          ? (a.until && a.via === "Unstop" ? a.until : "9999").localeCompare(
+              b.until && b.via === "Unstop" ? b.until : "9999",
+            )
+          : score(b, data.profile) - score(a, data.profile),
+    );
+  const list =
+    page === 4
+      ? data.saved.filter(
+          (r) => stage === "All" || (data.stages[r.id] || "Saved") === stage,
+        )
+      : page === 3
+        ? roles.filter((r) => r.type === "Government")
+        : matches;
+  const count = Object.keys(f).filter(
+    (k) => k !== "kind" && f[k] !== filters[k],
+  ).length;
+  const boardLinks = links(q, city, f.kind);
+  const learned = (p) =>
+    p.tasks.filter((t, i) => data.steps.includes(p.id + i)).length;
+  const skillCounts = {};
+  for (const r of candidates)
+    if (!r.live && r.type !== "Government")
+      for (const skill of r.skills)
+        skillCounts[skill] = (skillCounts[skill] || 0) + 1;
+  const stats = Object.entries(skillCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8);
+  function steps(p) {
+    return (
+      <div className="steps">
+        {p.tasks.map((task, i) => (
+          <label key={task}>
+            <input
+              type="checkbox"
+              checked={data.steps.includes(p.id + i)}
+              onChange={() =>
+                save({ ...data, steps: toggle(data.steps, p.id + i) })
+              }
+            />
+            <span>{task}</span>
+          </label>
+        ))}
+        <Link url={"https://www.youtube.com/watch?v=" + p.video} cls="lesson">
+          <Play size={18} fill="#e5263c" color="#e5263c" />
+          {p.lesson}
+        </Link>
+        <Link url={p.url} cls="lesson">
+          <BookOpen size={19} />
+          {p.site}
+        </Link>
+      </div>
+    );
+  }
+  function head(r) {
+    return (
+      <>
+        <div className="jobhead">
+          <Mark r={r} />
+          <div>
+            <h3>
+              {modal === "Opportunity details" && role.id === r.id ? (
+                r.title
+              ) : (
+                <button className="opener" onClick={() => showJob(r)}>
+                  {r.title}
+                </button>
+              )}
+            </h3>
+            <span>{r.company}</span>
+          </div>
+          <button
+            disabled={!ready}
+            className="save icon"
+            onClick={() => bookmark(r)}
+            aria-label={(saved(r) ? "Unsave " : "Save ") + r.title}
+            aria-pressed={saved(r)}
+          >
+            <Bookmark size={21} fill={saved(r) ? "currentColor" : "none"} />
+          </button>
+        </div>
+        <div className="meta">
+          <MapPin />
+          {r.city}
+          <i />
+          <Clock3 />
+          {r.duration}
+        </div>
+        <div className="tags">
+          <span className={"k" + types.indexOf(r.type)}>{r.type}</span>
+          {r.skills.slice(0, 2).map((s) => (
+            <span key={s}>{s}</span>
+          ))}
+        </div>
+      </>
+    );
+  }
+  const courseList = Object.values(paths).filter((p) =>
+    [p.title, p.field, p.topics]
+      .join(" ")
+      .toLowerCase()
+      .includes(courses.toLowerCase()),
+  );
+  const rolePath = paths[role.path];
+  return (
+    <>
+      <header>
+        <div className="wrap head">
+          <button className="brand" onClick={() => go(0)}>
+            <img width="36" height="36" src="/favicon.svg" alt="" />
+            Afterclass
+          </button>
+          <nav>
+            {nav.map(([t, I], i) => (
+              <button
+                key={t}
+                onClick={() => go(i)}
+                aria-current={page === i ? "page" : undefined}
+              >
+                <I size={19} />
+                {t}
+                {i === 4 && data.saved.length > 0 && (
+                  <small>{data.saved.length}</small>
+                )}
+              </button>
+            ))}
+          </nav>
+          <button
+            className={name ? "account" : "primary signin"}
+            onClick={() => {
+              note("");
+              name ? prefs() : open("Welcome to Afterclass");
+            }}
+          >
+            {name ? (
+              <>
+                <b>{name[0].toUpperCase()}</b>
+                <span>{name.split(" ")[0]}</span>
+                <ChevronDown size={15} />
+              </>
+            ) : (
+              <>
+                <UserRound size={18} />
+                Sign in
+              </>
+            )}
+          </button>
+        </div>
+      </header>
+      <main className="wrap">
+        {error && <p className="warning">{error}</p>}
+        {page === 0 ? (
+          <>
+            <section className="hero">
+              <div className="art">
+                <img width="950" height="633" src="/afterclass.webp" alt="" />
+              </div>
+              <div className="copy">
+                <h1>
+                  Earn while you{" "}
+                  <em>
+                    learn.
+                    <svg viewBox="0 0 180 14" preserveAspectRatio="none">
+                      <path
+                        d="M2 11Q84 -5 177 7Q180 8 178 10Q94 4 3 14Q0 13 2 11Z"
+                        fill="currentColor"
+                      />
+                    </svg>
+                  </em>
+                </h1>
+                <p>
+                  Find internships, freelance gigs and part-time jobs that fit
+                  college life.
+                </p>
+                <form
+                  className="search"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    search(term);
+                  }}
+                >
+                  <label>
+                    <Search size={21} />
+                    <input
+                      type="search"
+                      aria-label="Search opportunities"
+                      placeholder="Search roles, skills or companies"
+                      value={term}
+                      onChange={(e) => type(e.target.value)}
+                    />
+                  </label>
+                  <button className="city" type="button" onClick={cityDialog}>
+                    <MapPin size={19} />
+                    <span>{city}</span>
+                    <ChevronDown size={16} />
+                  </button>
+                  <button className="primary">Search</button>
+                </form>
+              </div>
+            </section>
+            <div className="filterbar">
+              <div className="pills">
+                {kinds.map(([title, I], i) => {
+                  const k = types[i - 1] || "All";
+                  return (
+                    <button
+                      key={title}
+                      aria-pressed={f.kind === k}
+                      onClick={() => {
+                        filter({ ...f, kind: k });
+                        show(6);
+                      }}
+                    >
+                      <I size={18} />
+                      {title}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                aria-label="Filters"
+                className="secondary filters"
+                onClick={() => {
+                  set(f);
+                  open("Filters");
+                }}
+              >
+                <SlidersHorizontal size={17} />
+                <span>Filters</span>
+                {count || ""}
+              </button>
+            </div>
+          </>
+        ) : (
+          <section className="sub">
+            <div>
+              <strong>{nav[page][0]}</strong>
+              <h1>
+                {
+                  [
+                    "",
+                    "Which skills are in demand?",
+                    "Build a skill, step by step.",
+                    "Explore government schemes.",
+                    "Your shortlist.",
+                  ][page]
+                }
+              </h1>
+              <p>
+                {
+                  [
+                    "",
+                    "Compare the skills in student listings with freelance demand.",
+                    "Learn for free and create work you can show.",
+                    "Check benefits, eligibility and application windows on official portals.",
+                    "Save opportunities and track each application.",
+                  ][page]
+                }
+              </p>
+            </div>
+            {page === 2 ? (
+              <input
+                placeholder="Search topics"
+                type="search"
+                aria-label="Search topics"
+                value={courses}
+                onChange={(e) => find(e.target.value)}
+              />
+            ) : page === 1 ? (
+              <button className="secondary" onClick={cityDialog}>
+                <MapPin size={17} />
+                {city}
+              </button>
+            ) : page === 4 ? (
+              <button className="primary" onClick={prefs}>
+                Edit profile
+              </button>
+            ) : null}
+          </section>
+        )}
+        {page === 4 && (
+          <div className="pills stages">
+            {["All", ...stageNames].map((s) => (
+              <button
+                key={s}
+                aria-pressed={stage === s}
+                onClick={() => select(s)}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        {[0, 3, 4].includes(page) && (
+          <section className="results" ref={results}>
+            <div className="row">
+              <h2>
+                {page === 4
+                  ? list.length + " saved"
+                  : page === 3
+                    ? "Schemes & portals"
+                    : q
+                      ? "Results for “" + q + "”"
+                      : count || f.kind !== "All"
+                        ? "Matching opportunities"
+                        : data.profile
+                          ? "Picked for you"
+                          : "Explore opportunities"}
+              </h2>
+              {!page && (
+                <div className="sort">
+                  <span>Sort by</span>
+                  <Select
+                    label="Sort results"
+                    value={order}
+                    items={["Recommended", "Monthly pay", "Closing soon"]}
+                    change={sort}
+                  />
+                </div>
+              )}
+            </div>
+            {!page && !!(count || q || f.kind !== "All") && (
+              <div className="row small">
+                {matches.length} matches · {city}
+                <button className="text" onClick={reset}>
+                  Clear all
+                </button>
+              </div>
+            )}
+            <div className="grid">
+              {list.slice(0, page ? undefined : limit).map((r) => (
+                <article key={r.id}>
+                  {head(r)}
+                  <div className="bottom">
+                    {current(r, date) ? (
+                      <Pay r={r} />
+                    ) : (
+                      <b>Review date passed</b>
+                    )}
+                    <strong>
+                      {page === 4
+                        ? data.stages[r.id] || "Saved"
+                        : "View details"}
+                    </strong>
+                  </div>
+                </article>
+              ))}
+            </div>
+            {!list.length && (
+              <div className="box center">
+                <FolderOpen />
+                <h3>
+                  {page
+                    ? "Nothing saved here yet"
+                    : "No matching listings here"}
+                </h3>
+                <p>
+                  {page
+                    ? "Bookmark a role or update its status to see it here."
+                    : "Try broader filters or continue on the job boards below."}
+                </p>
+                <button
+                  className="primary"
+                  onClick={() => (page ? go(0) : reset())}
+                >
+                  {page ? "Explore opportunities" : "Reset filters"}
+                </button>
+              </div>
+            )}
+            {!page && list.length > limit && (
+              <button
+                className="more secondary"
+                onClick={() => show(limit + 6)}
+              >
+                Show more opportunities
+                <ChevronDown size={17} />
+              </button>
+            )}
+            {!page && (
+              <>
+                <section className="box">
+                  <h2>Search beyond Afterclass</h2>
+                  <p>
+                    Continue on a job board. Some sites ask you to sign in or
+                    select your filters again. Fiverr shows services you could
+                    offer.
+                  </p>
+                  <Boards items={boardLinks} />
+                </section>
+                <div className="row small">
+                  Curated on {checked} ·{" "}
+                  {feeds.boards === -1
+                    ? "Checking employer feeds…"
+                    : feeds.boards
+                      ? feeds.boards + " employer feeds connected"
+                      : "Using curated listings"}
+                  <button className="text" onClick={() => open("Sources")}>
+                    How listings work
+                  </button>
+                </div>
+              </>
+            )}
+            {page === 3 && (
+              <div className="box">
+                <h3>Before applying</h3>
+                <p>
+                  Afterclass is independent of the government. A programme
+                  listed here may be between intakes. Confirm current terms,
+                  location and dates in the official notice.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+        {page === 2 && (
+          <>
+            <div className="row">
+              <h2>{courseList.length} learning paths</h2>
+              <span>{data.steps.length} steps completed</span>
+            </div>
+            <div className="grid">
+              {courseList.map((p) => (
+                <button className="course" key={p.id} onClick={() => learn(p)}>
+                  <Mark r={p} />
+                  <h3>{p.title}</h3>
+                  <p>{p.topics}</p>
+                  <span className="track">
+                    <b style={{ width: (learned(p) * 100) / 3 + "%" }} />
+                  </span>
+                  <span>{learned(p)} of 3 completed</span>
+                </button>
+              ))}
+            </div>
+            {!courseList.length && (
+              <button className="more secondary" onClick={() => find("")}>
+                Show all paths
+              </button>
+            )}
+          </>
+        )}
+        {page === 1 && (
+          <>
+            <section className="box">
+              <h2>Skills in this selection</h2>
+              <p>
+                How many curated roles include each skill for your location,
+                including remote work. This is a small sample. Select a skill to
+                find opportunities.
+              </p>
+              <div className="bars">
+                {stats.map(([s, n]) => (
+                  <button key={s} onClick={() => search(s, true)}>
+                    {s}
+                    <span className="track">
+                      <b style={{ width: (n * 100) / stats[0][1] + "%" }} />
+                    </span>
+                    {n}
+                  </button>
+                ))}
+              </div>
+              {!stats.length && <p>No current sample for this location.</p>}
+            </section>
+            <h2>Top freelance skills by category</h2>
+            <p className="intro">
+              Upwork’s 2026 report ranks skills by freelancer earnings from US
+              demand in 2025. Each ranking applies within its own category.{" "}
+              <Link
+                cls="text"
+                url="https://www.upwork.com/research/in-demand-skills-2026"
+              >
+                Read the report
+              </Link>
+            </p>
+            <div className="ranks">
+              {groups.map(([name, ...items]) => (
+                <section key={name}>
+                  <h3>{name}</h3>
+                  {items.map(([label, id], i) => (
+                    <button onClick={() => learn(paths[id])} key={label}>
+                      <b>{i + 1}</b>
+                      {label}
+                      <BookOpen size={17} />
+                    </button>
+                  ))}
+                </section>
+              ))}
+            </div>
+          </>
+        )}
+      </main>
+      <footer className="wrap">
+        <span>Afterclass · Made for students in India</span>
+        {["Job boards", "Sources", "Privacy & safety"].map((t) => (
+          <button key={t} onClick={() => open(t)}>
+            {t}
+          </button>
+        ))}
+      </footer>
+      {notice && !modal && (
+        <div className="toast" role="status">
+          {notice}
+        </div>
+      )}
+      {modal && (
+        <Dialog name={modal} key={modal} close={() => open("")}>
+          {modal === "Opportunity details" && (
+            <>
+              {head(role)}
+              <div className="tint">
+                <Pay r={role} />
+                {!!role.pay && (
+                  <button
+                    className="text"
+                    onClick={() => open("Estimate take-home pay")}
+                  >
+                    Calculate take-home
+                  </button>
+                )}
+              </div>
+              {!current(role, date) && (
+                <p className="warning">
+                  This listing is past its deadline or review date. Confirm
+                  availability on the original site.
+                </p>
+              )}
+              <p>{role.body}</p>
+              {role.via === "Unstop" && (
+                <p className="text">
+                  Closes at midnight as{" "}
+                  {new Date(role.until + "T00:00:00+05:30").toLocaleDateString(
+                    "en-IN",
+                    {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                      timeZone: "Asia/Kolkata",
+                    },
+                  )}{" "}
+                  begins (IST).
+                </p>
+              )}
+              <h3>
+                {role.type === "Government"
+                  ? "Eligibility & next steps"
+                  : role.live
+                    ? "What to check"
+                    : "What you’ll need"}
+              </h3>
+              <ul>
+                {role.needs.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+              {role.id === "pm" && (
+                <Boards
+                  items={[
+                    [
+                      "Eligibility update",
+                      "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2254498",
+                    ],
+                    [
+                      "Pilot benefits",
+                      "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2350654",
+                    ],
+                  ]}
+                />
+              )}
+              {role.id === "meity" && (
+                <Link
+                  cls="text"
+                  url="https://intern.meity.gov.in/know_your_eligibility"
+                >
+                  Eligibility by subject
+                </Link>
+              )}
+              <h3>Build the skills</h3>
+              <p>{rolePath.title}</p>
+              {steps(rolePath)}
+              {role.field === "Technology" && (
+                <div className="choices">
+                  <button onClick={() => learn(paths.dsa)}>DSA practice</button>
+                  <button onClick={() => learn(paths.system)}>
+                    System design
+                  </button>
+                </div>
+              )}
+              {role.type !== "Government" && (
+                <>
+                  <h3>Find similar work</h3>
+                  <Boards
+                    items={links(rolePath.q, city, role.type).slice(0, 4)}
+                  />
+                </>
+              )}
+              {saved(role) && (
+                <div className="tint">
+                  Track application
+                  <Select
+                    label="Application status"
+                    items={stageNames}
+                    value={data.stages[role.id] || "Saved"}
+                    change={(s) =>
+                      save({
+                        ...data,
+                        stages: { ...data.stages, [role.id]: s },
+                      })
+                    }
+                  />
+                </div>
+              )}
+              <p className="small">
+                {role.live ? "Employer feed" : "Reviewed " + checked} · Apply on{" "}
+                {role.via}. Verify pay and dates before sharing documents.
+              </p>
+              <div className="actions">
+                <button className="secondary" onClick={() => bookmark(role)}>
+                  {saved(role) ? <Check size={17} /> : <Bookmark size={17} />}
+                  {saved(role) ? "Saved" : "Save"}
+                </button>
+                <Link cls="primary" url={role.url}>
+                  {role.type === "Government"
+                    ? "Visit official portal"
+                    : "View on " + role.via}
+                </Link>
+              </div>
+            </>
+          )}
+          {modal === "Estimate take-home pay" && (
+            <>
+              <h2>{role.title}</h2>
+              <p>
+                Use the {role.high ? "low end of the " : ""}listed rate of{" "}
+                <Pay r={role} />. Adjust these example values to suit your
+                schedule.
+              </p>
+              {role.unit !== "project" && (
+                <label>
+                  Hours per week
+                  <input
+                    type="number"
+                    min={0}
+                    max={168}
+                    value={hours || ""}
+                    onChange={(e) =>
+                      h(Math.max(0, Math.min(168, +e.target.value)))
+                    }
+                  />
+                </label>
+              )}
+              <label>
+                Platform fee (%)
+                <input
+                  type="number"
+                  placeholder="0"
+                  value={fees || ""}
+                  onChange={(e) =>
+                    fee(Math.max(0, Math.min(100, +e.target.value)))
+                  }
+                />
+              </label>
+              <label>
+                Costs per {role.unit === "project" ? "project" : "month"} (₹)
+                <input
+                  type="number"
+                  placeholder="0"
+                  value={cost || ""}
+                  onChange={(e) => travel(Math.max(0, +e.target.value))}
+                />
+              </label>
+              <div className="tint">
+                Estimated {role.unit === "project" ? "project" : "monthly"}{" "}
+                take-home<h2>{money(net(role, hours, fees, cost))}</h2>
+              </div>
+              {role.unit !== "project" && hours > 0 && (
+                <p>
+                  About{" "}
+                  {money((net(role, hours, fees, cost) * 12) / 52 / hours)}/hour
+                  at {hours} hrs/week.
+                </p>
+              )}
+              <p className="small">
+                Before tax. Hourly pay assumes 52 weeks ÷ 12 months. Monthly
+                stipends stay fixed when hours change.
+              </p>
+              <button
+                className="primary full"
+                onClick={() => open("Opportunity details")}
+              >
+                Back to role
+              </button>
+            </>
+          )}
+          {modal === "Filters" && (
+            <>
+              {[
+                [
+                  "area",
+                  "Work location",
+                  [
+                    "All locations",
+                    "Remote only",
+                    ...(["All India", "Remote"].includes(city)
+                      ? []
+                      : ["In my city"]),
+                  ],
+                ],
+                ["field", "Field", ["All fields", ...fields]],
+                [
+                  "source",
+                  "Listing source",
+                  ["All sources", ...new Set(candidates.map((r) => r.via))],
+                ],
+              ].map(([key, label, items]) => (
+                <label key={key}>
+                  {label}
+                  <Select
+                    label={label}
+                    value={d[key]}
+                    items={items}
+                    change={(v) => set({ ...d, [key]: v })}
+                  />
+                </label>
+              ))}
+              <label>
+                Minimum monthly pay (₹)
+                <input
+                  type="number"
+                  min={0}
+                  value={d.min || ""}
+                  onChange={(e) =>
+                    set({ ...d, min: Math.max(0, +e.target.value) })
+                  }
+                  placeholder="Any amount"
+                />
+              </label>
+              <p className="small">
+                A minimum excludes hourly and fixed-price projects.
+              </p>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={d.paid}
+                  onChange={() => set({ ...d, paid: !d.paid })}
+                />
+                Only roles with a stated amount
+              </label>
+              <div className="actions">
+                <button
+                  className="secondary"
+                  onClick={() => set({ ...filters, kind: f.kind })}
+                >
+                  Reset
+                </button>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    filter(d);
+                    show(6);
+                    open("");
+                  }}
+                >
+                  Apply filters
+                </button>
+              </div>
+            </>
+          )}
+          {modal === "Choose a location" && (
+            <>
+              <p>
+                Include your city and remote work. Select “In my city” under
+                Filters for local roles only.
+              </p>
+              <form
+                className="row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (custom.trim()) move(custom.trim());
+                }}
+              >
+                <input
+                  required
+                  placeholder="Enter a city"
+                  maxLength={40}
+                  value={custom}
+                  onChange={(e) => enter(e.target.value)}
+                />
+                <button className="primary">Use city</button>
+              </form>
+              <div className="choices">
+                {cities.map((c) => (
+                  <button
+                    key={c}
+                    aria-pressed={c === city}
+                    onClick={() => move(c)}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {modal === "Learning path" && (
+            <>
+              <h2>{path.title}</h2>
+              <p>{path.topics}</p>
+              <span className="track">
+                <b style={{ width: (learned(path) * 100) / 3 + "%" }} />
+              </span>
+              <p>{learned(path)} of 3 steps completed</p>
+              {steps(path)}
+              <h3>Put it to work</h3>
+              <Boards items={links(path.q, city, "All").slice(0, 4)} />
+              <button
+                className="primary full"
+                onClick={() => search(path.q, true)}
+              >
+                Find related roles
+              </button>
+            </>
+          )}
+          {modal === "Welcome to Afterclass" && (
+            <>
+              <h2>Make it yours.</h2>
+              <p>
+                Choose your interests, available hours and skills to see more
+                relevant opportunities.
+              </p>
+              {account.signIn && (
+                <a
+                  className="primary full"
+                  href={account.signIn}
+                  onClick={() =>
+                    sessionStorage.setItem("afterclass-setup", "yes")
+                  }
+                  target="_top"
+                >
+                  Sign in with ChatGPT
+                </a>
+              )}
+              {account.passkey && (
+                <>
+                  <button
+                    className="primary full"
+                    onClick={() => sign("login")}
+                  >
+                    <Fingerprint size={20} />
+                    Sign in with a passkey
+                  </button>
+                  <button
+                    className="secondary full"
+                    onClick={() => sign("register")}
+                  >
+                    Create a passkey account
+                  </button>
+                  <p className="small">
+                    Keep your passkey in a synced password manager. You’ll need
+                    it to return to this account on this site. There’s no email
+                    recovery.
+                  </p>
+                </>
+              )}
+              <p role="status">{status}</p>
+              <button className="text" onClick={prefs}>
+                Set up a guest profile
+              </button>
+              <p className="small">
+                Guest activity stays on this device, separate from your
+                signed-in profile.
+              </p>
+            </>
+          )}
+          {modal === "Your profile" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const p = {
+                  ...draft,
+                  name: draft.name.trim() || "Student",
+                  city: draft.city.trim() || "Pune",
+                };
+                save({ ...data, profile: p });
+                setCity(p.city);
+                go(0);
+                toast("Recommendations updated");
+              }}
+            >
+              <p>
+                {account.name
+                  ? "Signed in · Preferences sync to this account."
+                  : "Guest profile · Saved in this browser."}{" "}
+                Change your answers anytime.
+              </p>
+              <div className="pair">
+                <label>
+                  First name
+                  <input
+                    maxLength={36}
+                    placeholder="Your name"
+                    value={draft.name}
+                    onChange={(e) => edit({ ...draft, name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  City
+                  <input
+                    list="cities"
+                    maxLength={40}
+                    value={draft.city}
+                    onChange={(e) => edit({ ...draft, city: e.target.value })}
+                  />
+                  <datalist id="cities">
+                    {cities.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </datalist>
+                </label>
+                <label>
+                  Study stage
+                  <Select
+                    label="Study stage"
+                    items={[
+                      "Select year",
+                      "First year",
+                      "Second year",
+                      "Third year",
+                      "Final year",
+                      "Graduate",
+                      "Other",
+                    ]}
+                    value={draft.year}
+                    change={(year) => edit({ ...draft, year })}
+                  />
+                </label>
+                <label>
+                  Hours per week
+                  <Select
+                    label="Weekly hours"
+                    items={["Flexible", "Under 10", "10–20", "20–30", "30+"]}
+                    value={draft.hours}
+                    change={(hours) => edit({ ...draft, hours })}
+                  />
+                </label>
+              </div>
+              <h3>What interests you?</h3>
+              <Options
+                items={fields}
+                list={draft.fields}
+                change={(fields) => edit({ ...draft, fields })}
+              />
+              <h3>How would you like to earn?</h3>
+              <Options
+                items={types}
+                list={draft.types}
+                change={(types) => edit({ ...draft, types })}
+              />
+              <h3>Skills you already have</h3>
+              <Options
+                items={[
+                  ...new Set([
+                    ...draft.skills,
+                    ...roles
+                      .filter(
+                        (r) =>
+                          !draft.fields.length ||
+                          draft.fields.includes(r.field),
+                      )
+                      .flatMap((r) => r.skills)
+                      .slice(0, 13),
+                    "JavaScript",
+                    "SQL",
+                    "Excel",
+                    "Communication",
+                  ]),
+                ]}
+                list={draft.skills}
+                change={(skills) => edit({ ...draft, skills })}
+              />
+              <p className="small">
+                These preferences help rank roles. Confirm eligibility and hours
+                on each listing.
+              </p>
+              <div className="row">
+                {account.signOut === "local" ? (
+                  <button
+                    type="button"
+                    className="text"
+                    onClick={() => sign("logout")}
+                  >
+                    Sign out
+                  </button>
+                ) : account.signOut ? (
+                  <a className="text" href={account.signOut} target="_top">
+                    Sign out
+                  </a>
+                ) : (
+                  <button
+                    className="text"
+                    type="button"
+                    onClick={() => open("Welcome to Afterclass")}
+                  >
+                    Sign in
+                  </button>
+                )}
+                <button
+                  className="text"
+                  type="button"
+                  onClick={() => open("Clear my data")}
+                >
+                  Clear my data
+                </button>
+              </div>
+              <div className="actions">
+                <button className="primary" disabled={!ready}>
+                  Save preferences
+                </button>
+              </div>
+            </form>
+          )}
+          {modal === "Clear my data" && (
+            <>
+              <p>
+                Clear your preferences, saved jobs, progress and application
+                stages? You cannot undo this. Your login stays active.
+              </p>
+              <div className="actions">
+                <button className="secondary" onClick={() => open("")}>
+                  Cancel
+                </button>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    save(empty, true);
+                    setCity("Pune");
+                    go(0);
+                  }}
+                >
+                  Clear data
+                </button>
+              </div>
+            </>
+          )}
+          {modal === "Job boards" && (
+            <>
+              <p>
+                Search for {q || "student opportunities"} around {city}. Some
+                boards will ask you to reselect your filters or sign in.
+              </p>
+              <Boards items={boardLinks} />
+            </>
+          )}
+          {modal === "Sources" && (
+            <>
+              <h2>Check before you apply</h2>
+              <p>
+                We reviewed listings on {checked}. We hide them at their
+                deadline or a conservative review date. Employers can close
+                listings sooner.
+              </p>
+              <p>
+                Afterclass also checks public job boards from Paytm, Enterpret
+                and Razorpay on page load and every 30 minutes while open.
+                Skills on those cards are suggested from the job title.
+              </p>
+              <p>
+                LinkedIn, Internshala and other job boards open their own
+                searches. Afterclass is independent of these platforms and the
+                government. Pay is advertised, not guaranteed. You update
+                application status yourself.
+              </p>
+              <button className="secondary" onClick={() => open("Job boards")}>
+                Browse job boards
+              </button>
+            </>
+          )}
+          {modal === "Privacy & safety" && (
+            <>
+              <h2>Keep your search safe</h2>
+              <p>
+                Guest profiles stay in this browser. Signed-in profiles, saved
+                jobs, application stages and learning progress sync to private
+                storage. Clear them from your profile.
+              </p>
+              <p>
+                External sites may receive your city and search terms when you
+                open their links. Afterclass does not send your profile to
+                employers or apply for you.
+              </p>
+              <p>
+                Never pay to interview or send one-time codes, banking PINs or
+                identity documents through unverified chats. Check the official
+                domain.
+              </p>
+              <Link cls="text" url="https://www.ncs.gov.in/">
+                National Career Service
+              </Link>
+            </>
+          )}
+        </Dialog>
+      )}
+    </>
+  );
+}
