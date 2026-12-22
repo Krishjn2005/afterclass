@@ -8,6 +8,7 @@ import {
 } from "@simplewebauthn/server";
 import { createHash, randomUUID } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
+import { googleIdentity } from "../../google-identity.js";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const enabled = () =>
@@ -20,6 +21,7 @@ const send = (o, status = 200) =>
 const key = () => new TextEncoder().encode(process.env.SESSION_SECRET);
 const base = { httpOnly: true, secure: true, sameSite: "lax", path: "/" };
 const auth = "__Host-aclogin",
+  googlePending = "__Host-acgoogle",
   pending = "__Host-acchallenge";
 async function sign(name, payload, ttl, origin) {
   const token = await new SignJWT(payload)
@@ -65,10 +67,17 @@ const same = (req) =>
 const stateKey = (id) => "profiles/" + id + ".json";
 export async function GET(req) {
   const session = await verify(auth, new URL(req.url).origin);
-  if (!session) return send({ passkey: enabled() });
+  if (!session)
+    return send({
+      passkey: enabled(),
+      googleClientId: enabled()
+        ? process.env.GOOGLE_CLIENT_ID?.trim()
+        : undefined,
+    });
   const state = (await read(stateKey(session.sub)))?.data || null;
   return send({
-    name: state?.profile?.name || "Student",
+    name: state?.profile?.name || session.givenName || "Student",
+    provider: session.provider || "Passkey",
     state,
     signOut: "local",
   });
@@ -108,8 +117,32 @@ export async function POST(req) {
     if (body.length > 48000) return send({}, 413);
     const { action, response } = JSON.parse(body);
     if (action === "logout") {
-      jar.set(auth, "", { ...base, maxAge: 0 });
+      for (const cookie of [auth, pending, googlePending])
+        jar.set(cookie, "", { ...base, maxAge: 0 });
       return send({ ok: true });
+    }
+    if (action === "google") {
+      const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+      if (!clientId) return send({}, 503);
+      if (response === undefined) {
+        const nonce = randomUUID();
+        await sign(googlePending, { nonce }, 600, origin);
+        return send({ nonce });
+      }
+      const challenge = await verify(googlePending, origin);
+      jar.set(googlePending, "", { ...base, maxAge: 0 });
+      if (!challenge) return send({}, 401);
+      try {
+        const identity = await googleIdentity(
+          response,
+          challenge.nonce,
+          clientId,
+        );
+        await sign(auth, identity, 7 * 86400, origin);
+        return send({ ok: true });
+      } catch {
+        return send({ error: "Google sign-in failed. Please try again." }, 401);
+      }
     }
     if (!["register", "login"].includes(action)) return send({}, 400);
     if (!response) {
@@ -200,7 +233,7 @@ export async function POST(req) {
     return send({ ok: true });
   } catch {
     return send(
-      { error: "Passkey verification failed. Try again on the original site." },
+      { error: "Sign-in failed. Try again on the original site." },
       400,
     );
   }

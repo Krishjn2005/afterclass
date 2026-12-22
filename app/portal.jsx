@@ -47,6 +47,7 @@ import {
   indiaDate,
 } from "./data";
 import { passkey } from "./account";
+import GoogleButton from "./google-button";
 const nav = [
   ["Explore", Compass],
   ["Skill radar", TrendingUp],
@@ -211,6 +212,7 @@ function Dialog({ name, close, children }) {
   return (
     <dialog
       aria-label={name}
+      className={name === "Welcome to Afterclass" ? "welcome" : undefined}
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
@@ -1399,12 +1401,17 @@ export default function Portal({ initial }) {
             </>
           )}
           {modal === "Welcome to Afterclass" && (
-            <>
-              <h2>Make it yours.</h2>
+            <div className="login">
+              <img src="/favicon.svg" width="40" height="40" alt="" />
+              <h2>Welcome to Afterclass</h2>
               <p>
-                Choose your interests, available hours and skills to see more
-                relevant opportunities.
+                Save jobs, track applications and get picks that fit your
+                interests and schedule.
               </p>
+              {!ready && <p role="status">Checking sign-in options…</p>}
+              {account.googleClientId && (
+                <GoogleButton clientId={account.googleClientId} />
+              )}
               {account.signIn && (
                 <a
                   className="primary full"
@@ -1420,34 +1427,44 @@ export default function Portal({ initial }) {
               {account.passkey && (
                 <>
                   <button
-                    className="primary full"
+                    className="secondary full"
                     onClick={() => sign("login")}
                   >
-                    <Fingerprint size={20} />
-                    Sign in with a passkey
+                    <Fingerprint size={19} />
+                    Continue with a passkey
                   </button>
-                  <button
-                    className="secondary full"
-                    onClick={() => sign("register")}
-                  >
-                    Create a passkey account
-                  </button>
-                  <p className="small">
-                    Keep your passkey in a synced password manager. You’ll need
-                    it to return to this account on this site. There’s no email
-                    recovery.
-                  </p>
+                  <details>
+                    <summary>Create a passkey account</summary>
+                    <p className="small">
+                      This creates a separate profile. Save your passkey in a
+                      synced password manager to sign in again. There’s no email
+                      recovery.
+                    </p>
+                    <button
+                      className="primary full"
+                      onClick={() => sign("register")}
+                    >
+                      Create passkey
+                    </button>
+                  </details>
                 </>
               )}
-              <p role="status">{status}</p>
+              {status && (
+                <p className="small" role="status">
+                  {status}
+                </p>
+              )}
+              {error && (
+                <p className="small" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="divider">or</div>
               <button className="text" onClick={prefs}>
                 Set up a guest profile
               </button>
-              <p className="small">
-                Guest activity stays on this device, separate from your
-                signed-in profile.
-              </p>
-            </>
+              <p className="small">Guest activity stays in this browser.</p>
+            </div>
           )}
           {modal === "Your profile" && (
             <form
@@ -1472,7 +1489,7 @@ export default function Portal({ initial }) {
             >
               <p>
                 {account.name
-                  ? "Signed in · Preferences sync to this account."
+                  ? `Signed in${account.provider ? " with " + (account.provider === "Passkey" ? "a passkey" : account.provider) : ""} · Preferences sync to this account.`
                   : "Guest profile · Saved in this browser."}{" "}
                 Change your answers anytime.
               </p>
@@ -1666,6 +1683,13 @@ export default function Portal({ initial }) {
                 jobs, application stages and learning progress sync to private
                 storage. Clear them from your profile.
               </p>
+              {(account.googleClientId || account.provider === "Google") && (
+                <p>
+                  Google sign-in uses your account ID to find your profile and
+                  your first name to get you started. Passkey accounts are
+                  separate.
+                </p>
+              )}
               <p>
                 External sites may receive your city and search terms when you
                 open their links. Afterclass does not send your profile to
