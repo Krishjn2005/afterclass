@@ -233,6 +233,7 @@ function Dialog({ name, close, children }) {
   );
 }
 export default function Portal({ initial }) {
+  const [compact, setCompact] = useState(false);
   const [page, setPage] = useState(0),
     [modal, open] = useState(""),
     [city, setCity] = useState("Pune"),
@@ -312,9 +313,14 @@ export default function Portal({ initial }) {
     }
     refresh();
     const id = setInterval(refresh, 1800000);
+    const media = matchMedia("(max-width: 960px)");
+    const mobilePrompt = () => setCompact(media.matches);
+    mobilePrompt();
+    media.addEventListener("change", mobilePrompt);
     return () => {
       alive = false;
       clearInterval(id);
+      media.removeEventListener("change", mobilePrompt);
     };
   }, []);
   function save(s, erase = false) {
@@ -406,6 +412,9 @@ export default function Portal({ initial }) {
     open("Choose a location");
   }
   function move(c) {
+    c =
+      cities.find((x) => x.toLowerCase() === c.trim().toLowerCase()) ||
+      c.trim();
     setCity(c);
     filter({ ...f, area: "All locations", source: "All sources" });
     show(6);
@@ -459,6 +468,7 @@ export default function Portal({ initial }) {
       )
         return false;
       const text = [
+        r.field === "Technology" ? "DSA System design engineering" : "",
         r.title,
         r.company,
         r.city,
@@ -587,6 +597,35 @@ export default function Portal({ initial }) {
       .includes(courses.toLowerCase()),
   );
   const rolePath = paths[role.path];
+  const courseMatches = q
+    ? Object.values(paths)
+        .filter((p) =>
+          [p.title, p.topics, p.field, p.id, p.lesson]
+            .join(" ")
+            .toLowerCase()
+            .includes(q.toLowerCase()),
+        )
+        .slice(0, 3)
+    : [];
+  const matchSkills = role.skills.filter((s) =>
+    data.profile?.skills.includes(s),
+  );
+  const profileGaps = role.skills.filter(
+    (s) => !data.profile?.skills.includes(s),
+  );
+  const ageHint =
+    role.id === "pm" &&
+    data.profile &&
+    !["Final year", "Graduate", "Other", "Select year"].includes(
+      data.profile.year,
+    );
+  const quickFinders =
+    f.kind === "Freelance"
+      ? [paths.web, paths.design, paths.video, paths.writing]
+      : f.kind === "Part-time"
+        ? [paths.teach, paths.marketing, paths.business, paths.writing]
+        : [paths.web, paths.data, paths.design, paths.business];
+
   return (
     <>
       <header>
@@ -645,7 +684,11 @@ export default function Portal({ initial }) {
                   Earn while you{" "}
                   <em>
                     learn.
-                    <svg viewBox="0 0 180 14" preserveAspectRatio="none">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 180 14"
+                      preserveAspectRatio="none"
+                    >
                       <path
                         d="M2 11Q84 -5 177 7Q180 8 178 10Q94 4 3 14Q0 13 2 11Z"
                         fill="currentColor"
@@ -669,7 +712,11 @@ export default function Portal({ initial }) {
                     <input
                       type="search"
                       aria-label="Search opportunities"
-                      placeholder="Search roles, skills or companies"
+                      placeholder={
+                        compact
+                          ? "Role or skill"
+                          : "Search roles, skills or companies"
+                      }
                       value={term}
                       onChange={(e) => type(e.target.value)}
                     />
@@ -812,6 +859,17 @@ export default function Portal({ initial }) {
                 </button>
               </div>
             )}
+            {page === 0 && courseMatches.length > 0 && (
+              <div className="courseMatches">
+                <strong>Related learning</strong>
+                {courseMatches.map((p) => (
+                  <button key={p.id} onClick={() => learn(p)}>
+                    <BookOpen size={17} />
+                    {p.title}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="grid">
               {list.slice(0, page ? undefined : limit).map((r) => (
                 <article key={r.id}>
@@ -865,6 +923,22 @@ export default function Portal({ initial }) {
               <>
                 <section className="box">
                   <h2>Search beyond Afterclass</h2>
+                  {!list.length && !q && (
+                    <div className="finder">
+                      {quickFinders.map((p) => (
+                        <details key={p.id}>
+                          <summary>{p.title}</summary>
+                          <p>{p.tasks[2]}</p>
+                          <button className="text" onClick={() => learn(p)}>
+                            Learn the skills
+                          </button>
+                          <Boards
+                            items={links(p.q, city, f.kind).slice(0, 4)}
+                          />
+                        </details>
+                      ))}
+                    </div>
+                  )}
                   <p>
                     Continue on a job board. Some sites ask you to sign in or
                     select your filters again. Fiverr shows services you could
@@ -935,7 +1009,7 @@ export default function Portal({ initial }) {
               <div className="bars">
                 {stats.map(([s, n]) => (
                   <button key={s} onClick={() => search(s, true)}>
-                    {s}
+                    <span>{s}</span>
                     <span className="track">
                       <b style={{ width: (n * 100) / stats[0][1] + "%" }} />
                     </span>
@@ -1057,6 +1131,27 @@ export default function Portal({ initial }) {
                 >
                   Eligibility by subject
                 </Link>
+              )}
+              {ageHint && (
+                <p className="warning">
+                  You selected {data.profile.year.toLowerCase()}. The student
+                  route is for final-year students. Check the current rules
+                  before applying.
+                </p>
+              )}
+              {data.profile && role.type !== "Government" && (
+                <div className="skillfit">
+                  <h3>Your skills</h3>
+                  {!!matchSkills.length && (
+                    <p>Already on your profile · {matchSkills.join(" · ")}</p>
+                  )}
+                  {!!profileGaps.length && (
+                    <p>Skills to review · {profileGaps.join(" · ")}</p>
+                  )}
+                  <button className="text" onClick={prefs}>
+                    Edit my skills
+                  </button>
+                </div>
               )}
               <h3>Build the skills</h3>
               <p>{rolePath.title}</p>
@@ -1361,7 +1456,13 @@ export default function Portal({ initial }) {
                 const p = {
                   ...draft,
                   name: draft.name.trim() || "Student",
-                  city: draft.city.trim() || "Pune",
+                  city:
+                    cities.find(
+                      (x) =>
+                        x.toLowerCase() === draft.city.trim().toLowerCase(),
+                    ) ||
+                    draft.city.trim() ||
+                    "Pune",
                 };
                 save({ ...data, profile: p });
                 setCity(p.city);

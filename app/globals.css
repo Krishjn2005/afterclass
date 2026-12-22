@@ -1626,3 +1626,95 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+.inside .steps label,
+.inside label.check {
+  display: flex;
+}
+.bars button > span:first-child {
+  width: 120px;
+}
+.courseMatches,
+.courseMatches button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.courseMatches {
+  margin: 0 0 21px;
+  font-size: 0.935rem;
+}
+.courseMatches strong {
+  margin-right: 4px;
+}
+.courseMatches button {
+  padding: 9px 13px;
+  background: var(--tint);
+  color: var(--purple);
+  font-weight: 600;
+  border-radius: 10px;
+}
+.courseMatches button:hover {
+  background: #e9e2ff;
+}
+.skillfit {
+  padding: 17px;
+  background: #f4f2fc;
+  border-radius: 13px;
+  margin: 16px 0;
+}
+.skillfit p {
+  font-size: 0.939rem;
+}
+.finder details {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.finder summary {
+  cursor: pointer;
+  color: var(--purple);
+  font-weight: 650;
+}
+.finder .choices {
+  margin-top: 12px;
+}
+@media (max-width: 540px) {
+  .hero p {
+    width: 45%;
+    max-width: 45%;
+    text-wrap: pretty;
+  }
+  .hero .art {
+    right: -4%;
+    width: 54%;
+  }
+  .hero .art img {
+    object-position: 49% top;
+  }
+  .hero h1 {
+    font-size: clamp(1.73rem, 7.4vw, 2.16rem);
+  }
+  .pills {
+    mask-image: linear-gradient(90deg, black 92%, transparent);
+  }
+  .pills button:last-child {
+    margin-right: 20px;
+  }
+}
+@media (max-width: 370px) {
+  .hero {
+    height: 278px;
+  }
+  .hero h1 {
+    font-size: 1.63rem;
+  }
+  .hero p {
+    font-size: 0.85rem;
+  }
+  .search label svg {
+    display: none;
+  }
+  .inside .actions .primary {
+    padding: 0 10px;
+  }
+}

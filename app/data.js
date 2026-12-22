@@ -548,7 +548,8 @@ export const roles = entries.map(
 export const indiaDate = (d = new Date()) =>
   new Date(d.getTime() + 19800000).toISOString().slice(0, 10);
 export const current = (r, date) => !r.until || date < r.until;
-export const local = (r, c) => r.city.split(", ").includes(c);
+export const local = (r, c) =>
+  r.city.toLowerCase().split(", ").includes(c.toLowerCase());
 export const nearby = (r, c) =>
   c === "All India" ||
   r.city === "Remote" ||
@@ -573,7 +574,9 @@ export function links(query, c, kind) {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
-  const q = query.trim() || (kind === "All" ? "student" : kind);
+  const q =
+    query.trim() ||
+    (kind === "All" ? "student" : kind.toLowerCase().replace("-", " "));
   const terms = [
     q,
     kind === "Part-time"
