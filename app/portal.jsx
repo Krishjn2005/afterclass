@@ -29,6 +29,11 @@ import {
   AudioLines,
   Fingerprint,
   FolderOpen,
+  ClipboardList,
+  CalendarPlus,
+  Bell,
+  MessageSquareText,
+  ArrowRight,
 } from "lucide-react";
 import {
   roles,
@@ -43,11 +48,18 @@ import {
   checked,
   nearby,
   local,
-  net,
   indiaDate,
 } from "./data";
 import { passkey } from "./account";
 import GoogleButton from "./google-button";
+import {
+  PostCheck,
+  MessageDraft,
+  Caution,
+  ReminderForm,
+  Earnings,
+} from "./student-actions";
+import { clockIST, readable, scheduleNote, cleanLink } from "./student-tools";
 const nav = [
   ["Explore", Compass],
   ["Skill radar", TrendingUp],
@@ -81,7 +93,7 @@ const filters = {
   paid: false,
   min: 0,
 };
-const empty = { saved: [], stages: {}, steps: [] },
+const empty = { saved: [], stages: {}, steps: [], reminders: {} },
   guest = "afterclass-guest-v1",
   profile = {
     city: "Pune",
@@ -259,9 +271,7 @@ export default function Portal({ initial }) {
     [courses, find] = useState(""),
     [custom, enter] = useState("");
   const [feeds, load] = useState({ jobs: [], boards: -1 }),
-    [hours, h] = useState(5),
-    [fees, fee] = useState(0),
-    [cost, travel] = useState(0);
+    [now, setNow] = useState(initial + "T00:00");
   const queue = useRef(Promise.resolve()),
     timer = useRef(),
     results = useRef();
@@ -315,6 +325,13 @@ export default function Portal({ initial }) {
     }
     refresh();
     const id = setInterval(refresh, 1800000);
+    const tick = () => {
+      setNow(clockIST());
+      setDate(indiaDate());
+    };
+    tick();
+    const clock = setInterval(tick, 30000);
+    window.addEventListener("focus", tick);
     const media = matchMedia("(max-width: 960px)");
     const mobilePrompt = () => setCompact(media.matches);
     mobilePrompt();
@@ -322,6 +339,8 @@ export default function Portal({ initial }) {
     return () => {
       alive = false;
       clearInterval(id);
+      clearInterval(clock);
+      window.removeEventListener("focus", tick);
       media.removeEventListener("change", mobilePrompt);
     };
   }, []);
@@ -425,23 +444,60 @@ export default function Portal({ initial }) {
   }
   function showJob(r) {
     pick(r);
-    h(5);
-    fee(0);
-    travel(0);
     open("Opportunity details");
   }
   const saved = (r) => data.saved.some((x) => x.id === r.id);
-  function bookmark(r) {
+  const reminders = data.reminders || {};
+  const due = Object.values(reminders).filter(
+    (reminder) => reminder.at <= now,
+  ).length;
+  function bookmark(r, confirmed = false) {
     const on = saved(r),
-      stages = { ...data.stages };
-    if (on) delete stages[r.id];
+      stages = { ...data.stages },
+      next = { ...reminders };
+    if (on && !confirmed && (r.custom || next[r.id])) {
+      pick(r);
+      open("Remove from saved?");
+      return;
+    }
+    if (on) {
+      delete stages[r.id];
+      delete next[r.id];
+    }
     save({
       ...data,
       stages,
+      reminders: next,
       saved: on ? data.saved.filter((x) => x.id !== r.id) : [r, ...data.saved],
     });
     toast(on ? "Removed from saved" : "Saved to your shortlist");
   }
+  function keepListing(r) {
+    const rest = data.saved.filter((s) => s.id !== r.id);
+    save({ ...data, saved: [r, ...rest] });
+    if (page === 4) select("All");
+    showJob(r);
+  }
+  function setReminder(value) {
+    const next = { ...reminders };
+    if (value) next[role.id] = value;
+    else delete next[role.id];
+    save({
+      ...data,
+      reminders: next,
+      saved: saved(role) ? data.saved : [role, ...data.saved],
+    });
+  }
+  function backToJob() {
+    open("Opportunity details");
+  }
+  const checkButton = (
+    <button className="check-post" onClick={() => open("Check a job post")}>
+      <ClipboardList size={18} />
+      <span>Check a job post</span>
+      <ArrowRight size={16} />
+    </button>
+  );
   const candidates = [
     ...roles,
     ...feeds.jobs.filter(
@@ -503,9 +559,15 @@ export default function Portal({ initial }) {
     );
   const list =
     page === 4
-      ? data.saved.filter(
-          (r) => stage === "All" || (data.stages[r.id] || "Saved") === stage,
-        )
+      ? data.saved
+          .filter(
+            (r) => stage === "All" || (data.stages[r.id] || "Saved") === stage,
+          )
+          .sort((a, b) =>
+            (reminders[a.id]?.at || "9999").localeCompare(
+              reminders[b.id]?.at || "9999",
+            ),
+          )
       : page === 3
         ? roles.filter((r) => r.type === "Government")
         : matches;
@@ -549,14 +611,14 @@ export default function Portal({ initial }) {
       </div>
     );
   }
-  function head(r) {
+  function head(r, detail = false) {
     return (
       <>
         <div className="jobhead">
           <Mark r={r} />
           <div>
             <h3>
-              {modal === "Opportunity details" && role.id === r.id ? (
+              {detail ? (
                 r.title
               ) : (
                 <button className="opener" onClick={() => showJob(r)}>
@@ -585,7 +647,7 @@ export default function Portal({ initial }) {
         </div>
         <div className="tags">
           <span className={"k" + types.indexOf(r.type)}>{r.type}</span>
-          {r.skills.slice(0, 2).map((s) => (
+          {(detail ? r.skills : r.skills.slice(0, 2)).map((s) => (
             <span key={s}>{s}</span>
           ))}
         </div>
@@ -599,6 +661,7 @@ export default function Portal({ initial }) {
       .includes(courses.toLowerCase()),
   );
   const rolePath = paths[role.path];
+  const schedule = scheduleNote(role, data.profile);
   const courseMatches = q
     ? Object.values(paths)
         .filter((p) =>
@@ -646,7 +709,12 @@ export default function Portal({ initial }) {
                 <I size={19} />
                 {t}
                 {i === 4 && data.saved.length > 0 && (
-                  <small>{data.saved.length}</small>
+                  <small
+                    className={due ? "due-count" : ""}
+                    title={due ? due + " reminders due" : "Saved roles"}
+                  >
+                    {data.saved.length}
+                  </small>
                 )}
               </button>
             ))}
@@ -732,6 +800,7 @@ export default function Portal({ initial }) {
                 </form>
               </div>
             </section>
+            <div className="mobile-check">{checkButton}</div>
             <div className="filterbar">
               <div className="pills">
                 {kinds.map(([title, I], i) => {
@@ -751,18 +820,21 @@ export default function Portal({ initial }) {
                   );
                 })}
               </div>
-              <button
-                aria-label="Filters"
-                className="secondary filters"
-                onClick={() => {
-                  set(f);
-                  open("Filters");
-                }}
-              >
-                <SlidersHorizontal size={17} />
-                <span>Filters</span>
-                {count || ""}
-              </button>
+              <div className="filter-actions">
+                {checkButton}
+                <button
+                  aria-label="Filters"
+                  className="secondary filters"
+                  onClick={() => {
+                    set(f);
+                    open("Filters");
+                  }}
+                >
+                  <SlidersHorizontal size={17} />
+                  <span>Filters</span>
+                  {count || ""}
+                </button>
+              </div>
             </div>
           </>
         ) : (
@@ -787,7 +859,13 @@ export default function Portal({ initial }) {
                     "Compare the skills in student listings with freelance demand.",
                     "Learn for free and create work you can show.",
                     "Check benefits, eligibility and application windows on official portals.",
-                    "Save opportunities and track each application.",
+                    due
+                      ? due +
+                        (due === 1
+                          ? " reminder is due."
+                          : " reminders are due.") +
+                        " Open a reminder to update it."
+                      : "Save roles, plan applications and follow up on time.",
                   ][page]
                 }
               </p>
@@ -806,9 +884,12 @@ export default function Portal({ initial }) {
                 {city}
               </button>
             ) : page === 4 ? (
-              <button className="primary" onClick={prefs}>
-                Edit profile
-              </button>
+              <div className="saved-actions">
+                {checkButton}
+                <button className="text" onClick={prefs}>
+                  Edit profile
+                </button>
+              </div>
             ) : null}
           </section>
         )}
@@ -876,6 +957,23 @@ export default function Portal({ initial }) {
               {list.slice(0, page ? undefined : limit).map((r) => (
                 <article key={r.id}>
                   {head(r)}
+                  {page === 4 && reminders[r.id] && (
+                    <button
+                      className={
+                        "reminder-tag" +
+                        (reminders[r.id].at <= now ? " due" : "")
+                      }
+                      onClick={() => {
+                        pick(r);
+                        open("Reminder");
+                      }}
+                    >
+                      <Bell size={15} />
+                      {reminders[r.id].at <= now ? "Due · " : ""}
+                      {reminders[r.id].kind} · {readable(reminders[r.id].at)}{" "}
+                      IST
+                    </button>
+                  )}
                   <div className="bottom">
                     {current(r, date) ? (
                       <Pay r={r} />
@@ -1066,7 +1164,7 @@ export default function Portal({ initial }) {
         <Dialog name={modal} key={modal} close={() => open("")}>
           {modal === "Opportunity details" && (
             <>
-              {head(role)}
+              {head(role, true)}
               <div className="tint">
                 <Pay r={role} />
                 {!!role.pay && (
@@ -1084,7 +1182,45 @@ export default function Portal({ initial }) {
                   availability on the original site.
                 </p>
               )}
-              <p>{role.body}</p>
+              <div className="student-actions">
+                <button onClick={() => open("Draft a message")}>
+                  <MessageSquareText size={19} />
+                  Draft a message
+                </button>
+                <button onClick={() => open("Reminder")}>
+                  <CalendarPlus size={19} />
+                  {reminders[role.id] ? "View reminder" : "Set reminder"}
+                </button>
+              </div>
+              {reminders[role.id] && (
+                <button
+                  className="reminder-tag"
+                  onClick={() => open("Reminder")}
+                >
+                  <Bell size={15} />
+                  {reminders[role.id].kind} · {readable(reminders[role.id].at)}{" "}
+                  IST
+                </button>
+              )}
+              <Caution job={role} />
+              {role.custom && (
+                <div className="tool-line">
+                  <span className="small">Your saved post</span>
+                  <button
+                    className="text"
+                    onClick={() => open("Edit saved post")}
+                  >
+                    Edit details
+                  </button>
+                </div>
+              )}
+              {schedule && (
+                <p className="small schedule-note">
+                  <Clock3 size={16} />
+                  {schedule}
+                </p>
+              )}
+              {!role.custom && <p>{role.body}</p>}
               {role.via === "Unstop" && (
                 <p className="text">
                   Closes at midnight as{" "}
@@ -1103,7 +1239,7 @@ export default function Portal({ initial }) {
               <h3>
                 {role.type === "Government"
                   ? "Eligibility & next steps"
-                  : role.live
+                  : role.live || role.custom
                     ? "What to check"
                     : "What you’ll need"}
               </h3>
@@ -1141,23 +1277,29 @@ export default function Portal({ initial }) {
                   before applying.
                 </p>
               )}
-              {data.profile && role.type !== "Government" && (
-                <div className="skillfit">
-                  <h3>Your skills</h3>
-                  {!!matchSkills.length && (
-                    <p>Already on your profile · {matchSkills.join(" · ")}</p>
-                  )}
-                  {!!profileGaps.length && (
-                    <p>Skills to review · {profileGaps.join(" · ")}</p>
-                  )}
-                  <button className="text" onClick={prefs}>
-                    Edit my skills
-                  </button>
-                </div>
+              {data.profile &&
+                role.type !== "Government" &&
+                !!role.skills.length && (
+                  <div className="skillfit">
+                    <h3>Your skills</h3>
+                    {!!matchSkills.length && (
+                      <p>Already on your profile · {matchSkills.join(" · ")}</p>
+                    )}
+                    {!!profileGaps.length && (
+                      <p>Skills to review · {profileGaps.join(" · ")}</p>
+                    )}
+                    <button className="text" onClick={prefs}>
+                      Edit my skills
+                    </button>
+                  </div>
+                )}
+              {rolePath && (
+                <>
+                  <h3>Build the skills</h3>
+                  <p>{rolePath.title}</p>
+                  {steps(rolePath)}
+                </>
               )}
-              <h3>Build the skills</h3>
-              <p>{rolePath.title}</p>
-              {steps(rolePath)}
               {role.field === "Technology" && (
                 <div className="choices">
                   <button onClick={() => learn(paths.dsa)}>DSA practice</button>
@@ -1170,7 +1312,11 @@ export default function Portal({ initial }) {
                 <>
                   <h3>Find similar work</h3>
                   <Boards
-                    items={links(rolePath.q, city, role.type).slice(0, 4)}
+                    items={links(
+                      rolePath?.q || role.title,
+                      city,
+                      role.type,
+                    ).slice(0, 4)}
                   />
                 </>
               )}
@@ -1191,86 +1337,99 @@ export default function Portal({ initial }) {
                 </div>
               )}
               <p className="small">
-                {role.live ? "Employer feed" : "Reviewed " + checked} · Apply on{" "}
-                {role.via}. Verify pay and dates before sharing documents.
+                {role.custom
+                  ? cleanLink(role.url)
+                    ? "Your link · " + new URL(role.url).hostname + ". "
+                    : "No listing link saved. "
+                  : (role.live ? "Employer feed" : "Reviewed " + checked) +
+                    " · Apply on " +
+                    role.via +
+                    ". "}{" "}
+                Verify pay and dates before sharing documents.
               </p>
               <div className="actions">
-                <button className="secondary" onClick={() => bookmark(role)}>
+                <button
+                  className="secondary"
+                  onClick={() => bookmark(role)}
+                  disabled={!ready}
+                >
                   {saved(role) ? <Check size={17} /> : <Bookmark size={17} />}
                   {saved(role) ? "Saved" : "Save"}
                 </button>
-                <Link cls="primary" url={role.url}>
-                  {role.type === "Government"
-                    ? "Visit official portal"
-                    : "View on " + role.via}
-                </Link>
+                {role.custom && !cleanLink(role.url) ? (
+                  <button
+                    className="primary"
+                    onClick={() => open("Edit saved post")}
+                  >
+                    Add source link
+                  </button>
+                ) : (
+                  <Link cls="primary" url={role.url}>
+                    {role.custom
+                      ? "Open listing"
+                      : role.type === "Government"
+                        ? "Visit official portal"
+                        : "View on " + role.via}
+                  </Link>
+                )}
               </div>
             </>
           )}
-          {modal === "Estimate take-home pay" && (
+          {modal === "Remove from saved?" && (
             <>
               <h2>{role.title}</h2>
               <p>
-                Use the {role.high ? "low end of the " : ""}listed rate of{" "}
-                <Pay r={role} />. Adjust these example values to suit your
-                schedule.
+                This removes the saved role, application stage and any
+                Afterclass reminder. Events already exported to a calendar stay
+                there.
               </p>
-              {role.unit !== "project" && (
-                <label>
-                  Hours per week
-                  <input
-                    type="number"
-                    min={0}
-                    max={168}
-                    value={hours || ""}
-                    onChange={(e) =>
-                      h(Math.max(0, Math.min(168, +e.target.value)))
-                    }
-                  />
-                </label>
-              )}
-              <label>
-                Platform fee (%)
-                <input
-                  type="number"
-                  placeholder="0"
-                  value={fees || ""}
-                  onChange={(e) =>
-                    fee(Math.max(0, Math.min(100, +e.target.value)))
-                  }
-                />
-              </label>
-              <label>
-                Costs per {role.unit === "project" ? "project" : "month"} (₹)
-                <input
-                  type="number"
-                  placeholder="0"
-                  value={cost || ""}
-                  onChange={(e) => travel(Math.max(0, +e.target.value))}
-                />
-              </label>
-              <div className="tint">
-                Estimated {role.unit === "project" ? "project" : "monthly"}{" "}
-                take-home<h2>{money(net(role, hours, fees, cost))}</h2>
+              <div className="actions">
+                <button className="secondary" onClick={backToJob}>
+                  Keep
+                </button>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    bookmark(role, true);
+                    open("");
+                  }}
+                >
+                  Remove
+                </button>
               </div>
-              {role.unit !== "project" && hours > 0 && (
-                <p>
-                  About{" "}
-                  {money((net(role, hours, fees, cost) * 12) / 52 / hours)}/hour
-                  at {hours} hrs/week.
-                </p>
-              )}
-              <p className="small">
-                Before tax. Hourly pay assumes 52 weeks ÷ 12 months. Monthly
-                stipends stay fixed when hours change.
-              </p>
-              <button
-                className="primary full"
-                onClick={() => open("Opportunity details")}
-              >
-                Back to role
-              </button>
             </>
+          )}
+          {(modal === "Check a job post" || modal === "Edit saved post") && (
+            <PostCheck
+              profile={data.profile}
+              ready={ready}
+              initial={modal === "Edit saved post" ? role : null}
+              submit={keepListing}
+              back={backToJob}
+            />
+          )}
+          {modal === "Draft a message" && (
+            <MessageDraft
+              profile={data.profile}
+              role={role}
+              stage={data.stages[role.id]}
+              back={backToJob}
+            />
+          )}
+          {modal === "Reminder" && (
+            <ReminderForm
+              role={role}
+              stage={data.stages[role.id]}
+              value={reminders[role.id]}
+              error={error}
+              ready={ready}
+              saved={saved(role)}
+              save={setReminder}
+              back={backToJob}
+            />
+          )}
+          {modal === "Estimate take-home pay" && (
+            <Earnings profile={data.profile} role={role} back={backToJob} />
           )}
           {modal === "Filters" && (
             <>
@@ -1561,6 +1720,9 @@ export default function Portal({ initial }) {
                 items={[
                   ...new Set([
                     ...draft.skills,
+                    ...data.saved
+                      .filter((r) => r.custom)
+                      .flatMap((r) => r.skills),
                     ...roles
                       .filter(
                         (r) =>
@@ -1622,8 +1784,9 @@ export default function Portal({ initial }) {
           {modal === "Clear my data" && (
             <>
               <p>
-                Clear your preferences, saved jobs, progress and application
-                stages? You cannot undo this. Your login stays active.
+                Clear your preferences, saved jobs, reminders, progress and
+                application stages? You cannot undo this. Your login stays
+                active.
               </p>
               <div className="actions">
                 <button className="secondary" onClick={() => open("")}>
@@ -1680,8 +1843,8 @@ export default function Portal({ initial }) {
               <h2>Keep your search safe</h2>
               <p>
                 Guest profiles stay in this browser. Signed-in profiles, saved
-                jobs, application stages and learning progress sync to private
-                storage. Clear them from your profile.
+                jobs, reviewed posts, reminders, application stages and learning
+                progress sync to private storage. Clear them from your profile.
               </p>
               {(account.googleClientId || account.provider === "Google") && (
                 <p>
@@ -1691,6 +1854,8 @@ export default function Portal({ initial }) {
                 </p>
               )}
               <p>
+                Pasted descriptions and message drafts stay in your browser.
+                Opening Google Calendar sends the event details to Google.
                 External sites may receive your city and search terms when you
                 open their links. Afterclass does not send your profile to
                 employers or apply for you.

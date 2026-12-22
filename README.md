@@ -2,6 +2,13 @@
 
 Discover student work in India. Compare advertised pay, track applications and learn the skills a role calls for.
 
+## Student tools
+
+- **Check a job post** reads pasted text in the browser. Review the extracted Indian rupee rate, hours, location and skills before saving. Only reviewed fields, derived flags and an optional manually entered public link are saved. The parser uses simple English keywords and can miss important details. It does not verify an employer or fetch a listing from a URL.
+- **Draft a message** combines selected skills and a work example with a role-specific template. Drafts are local to the open dialog. Copying a message never submits an application.
+- **Set reminder** keeps one next action per saved role in Indian Standard Time. Calendar exports are optional snapshots. Opening Google Calendar sends event details to Google. Afterclass does not send alerts in the background. The calendar app must have notifications enabled.
+- **Calculate take-home** uses the lower advertised amount for a range. The hourly estimate includes unpaid prep, travel and revision time. Fees and expenses are user inputs. Figures are before tax.
+
 ## Run locally
 
 Use Node.js 22.14+ and npm. Run `npm ci`, `npm test`, then `npm run dev`. Open http://localhost:3000. For a production check, run `npm run build` and `npm start`.
