@@ -1,0 +1,111 @@
+import { checked, score } from "./data.js";
+export const monthlyRate = (r) => (r.unit === "month" && r.pay > 0 ? r.pay : 0);
+const payGroup = (r) =>
+  monthlyRate(r)
+    ? 0
+    : r.unit === "hour" && r.pay > 0
+      ? 1
+      : r.unit === "project" && r.pay > 0
+        ? 2
+        : 3;
+const payLabels = [
+  "Monthly pay",
+  "Hourly pay",
+  "Project budgets",
+  "Pay varies or isn’t listed",
+];
+// Unstop dates in the catalogue are exclusive IST dates. Other expiry dates
+// manage our editorial queue. They are not application deadlines.
+export const lastDay = (r) =>
+  !r.live && !r.custom && r.via === "Unstop" && r.until
+    ? new Date(Date.parse(r.until + "T00:00:00Z") - 86400000)
+        .toISOString()
+        .slice(0, 10)
+    : "";
+export const shortDate = (d) =>
+  new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+export function reviewLabel(r) {
+  if (r.custom) return "Added by you";
+  if (r.live)
+    return r.fetchedAt
+      ? "Fetched " + shortDate(r.fetchedAt)
+      : "Saved feed snapshot";
+  return "Reviewed " + (r.reviewedOn || checked);
+}
+export function sortListings(rows, order, profile) {
+  const list = rows.slice();
+  if (order === "Monthly pay")
+    return list.sort(
+      (a, b) => payGroup(a) - payGroup(b) || monthlyRate(b) - monthlyRate(a),
+    );
+  if (order === "Closing soon")
+    return list.sort((a, b) =>
+      (lastDay(a) || "9999").localeCompare(lastDay(b) || "9999"),
+    );
+  return list.sort((a, b) => score(b, profile) - score(a, profile));
+}
+export function sections(list, order) {
+  if (order === "Monthly pay")
+    return payLabels
+      .map((label, i) => ({
+        label,
+        items: list.filter((r) => payGroup(r) === i),
+      }))
+      .filter((x) => x.items.length);
+  if (order === "Closing soon")
+    return [
+      { label: "Known deadlines", items: list.filter(lastDay) },
+      { label: "Deadline not listed", items: list.filter((r) => !lastDay(r)) },
+    ].filter((x) => x.items.length);
+  return [{ label: "", items: list }];
+}
+export const fallback = () => ({ boards: 0, jobs: [], sources: [] });
+export async function requestFeeds(signal, wait = 7500) {
+  let timer;
+  const guard = new AbortController();
+  const cancel = () => guard.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    const answer = await Promise.race([
+      (async () => {
+        const res = await fetch("/api/openings", { signal: guard.signal });
+        if (!res.ok) throw Error("Feed unavailable");
+        return res.json();
+      })(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          cancel();
+          reject(Error("Timed out"));
+        }, wait);
+      }),
+    ]);
+    if (
+      !Number.isInteger(answer?.boards) ||
+      answer.boards < 1 ||
+      !Array.isArray(answer.jobs)
+    )
+      return fallback();
+    return answer;
+  } catch {
+    return fallback();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+export function feedStatus(feeds) {
+  if (feeds.boards === null) return "Employer listings load with JavaScript.";
+  if (feeds.boards === -1) return "Checking employer feeds…";
+  if (!feeds.boards)
+    return "Employer feeds unavailable. Showing curated listings only.";
+  const missed = feeds.sources?.filter((s) => !s.ok).map((s) => s.name) || [];
+  const status = feeds.boards + " of 3 employer feeds loaded.";
+  return (
+    status + (missed.length ? " " + missed.join(" and ") + " unavailable." : "")
+  );
+}

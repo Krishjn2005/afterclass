@@ -43,7 +43,6 @@ import {
   groups,
   cities,
   current,
-  score,
   links,
   checked,
   nearby,
@@ -51,6 +50,16 @@ import {
   indiaDate,
 } from "./data";
 import { passkey } from "./account";
+import {
+  feedStatus,
+  requestFeeds,
+  reviewLabel,
+  lastDay,
+  shortDate,
+  monthlyRate,
+  sortListings,
+  sections,
+} from "./listings";
 import GoogleButton from "./google-button";
 import {
   PostCheck,
@@ -270,7 +279,7 @@ export default function Portal({ initial }) {
     [stage, select] = useState("All"),
     [courses, find] = useState(""),
     [custom, enter] = useState("");
-  const [feeds, load] = useState({ jobs: [], boards: -1 }),
+  const [feeds, load] = useState({ jobs: [], boards: null }),
     [now, setNow] = useState(initial + "T00:00");
   const queue = useRef(Promise.resolve()),
     timer = useRef(),
@@ -314,14 +323,14 @@ export default function Portal({ initial }) {
       init(true);
     }
     start();
-    function refresh() {
+    const controller = new AbortController();
+    async function refresh() {
       setDate(indiaDate());
-      fetch("/api/openings")
-        .then((r) => r.json())
-        .then((x) => {
-          if (alive && Array.isArray(x.jobs)) load(x);
-        })
-        .catch(() => load({ jobs: [], boards: 0 }));
+      load((previous) =>
+        previous.boards === null ? { ...previous, boards: -1 } : previous,
+      );
+      const next = await requestFeeds(controller.signal);
+      if (alive) load(next);
     }
     refresh();
     const id = setInterval(refresh, 1800000);
@@ -338,6 +347,7 @@ export default function Portal({ initial }) {
     media.addEventListener("change", mobilePrompt);
     return () => {
       alive = false;
+      controller.abort();
       clearInterval(id);
       clearInterval(clock);
       window.removeEventListener("focus", tick);
@@ -504,9 +514,9 @@ export default function Portal({ initial }) {
       (x) => !roles.some((r) => r.url === x.url && current(r, date)),
     ),
   ].filter((r) => current(r, date) && nearby(r, city));
-  const monthly = (r) => (r.unit === "month" ? r.pay : 0);
-  const matches = candidates
-    .filter((r) => {
+
+  const matches = sortListings(
+    candidates.filter((r) => {
       if (
         f.kind !== "All" &&
         r.type !== f.kind &&
@@ -522,7 +532,7 @@ export default function Portal({ initial }) {
         (f.field !== "All fields" && f.field !== r.field) ||
         (f.source !== "All sources" && f.source !== r.via) ||
         (f.paid && !r.pay) ||
-        monthly(r) < f.min
+        monthlyRate(r) < f.min
       )
         return false;
       const text = [
@@ -547,16 +557,10 @@ export default function Portal({ initial }) {
         .replace(/\bmern\b/g, "web")
         .split(/\s+/)
         .every((word) => text.includes(word));
-    })
-    .sort((a, b) =>
-      order === "Monthly pay"
-        ? monthly(b) - monthly(a)
-        : order === "Closing soon"
-          ? (a.until && a.via === "Unstop" ? a.until : "9999").localeCompare(
-              b.until && b.via === "Unstop" ? b.until : "9999",
-            )
-          : score(b, data.profile) - score(a, data.profile),
-    );
+    }),
+    order,
+    data.profile,
+  );
   const list =
     page === 4
       ? data.saved
@@ -571,6 +575,11 @@ export default function Portal({ initial }) {
       : page === 3
         ? roles.filter((r) => r.type === "Government")
         : matches;
+  const grouped = page === 0 && order !== "Recommended";
+  const groupsToShow = sections(
+    list.slice(0, page || grouped ? undefined : limit),
+    grouped ? order : "",
+  );
   const count = Object.keys(f).filter(
     (k) => k !== "kind" && f[k] !== filters[k],
   ).length;
@@ -612,6 +621,8 @@ export default function Portal({ initial }) {
     );
   }
   function head(r, detail = false) {
+    const deadline = lastDay(r);
+
     return (
       <>
         <div className="jobhead">
@@ -651,6 +662,27 @@ export default function Portal({ initial }) {
             <span key={s}>{s}</span>
           ))}
         </div>
+        <div className="listing-source">
+          <span>
+            {r.custom
+              ? cleanLink(r.url || "")
+                ? new URL(r.url).hostname
+                : "Personal post"
+              : r.via}
+          </span>
+          <span>{reviewLabel(r)}</span>
+        </div>
+        {deadline && (
+          <span className="last-day">
+            <CalendarDays size={14} />
+            {deadline < date
+              ? "Closed"
+              : deadline === date
+                ? "Last day today"
+                : "Last day"}
+            {deadline === date ? "" : " · " + shortDate(deadline)}
+          </span>
+        )}
       </>
     );
   }
@@ -706,7 +738,7 @@ export default function Portal({ initial }) {
                 onClick={() => go(i)}
                 aria-current={page === i ? "page" : undefined}
               >
-                <I size={19} />
+                <I size={i === 0 ? 19 : 17} />
                 {t}
                 {i === 4 && data.saved.length > 0 && (
                   <small
@@ -953,42 +985,66 @@ export default function Portal({ initial }) {
                 ))}
               </div>
             )}
-            <div className="grid">
-              {list.slice(0, page ? undefined : limit).map((r) => (
-                <article key={r.id}>
-                  {head(r)}
-                  {page === 4 && reminders[r.id] && (
-                    <button
-                      className={
-                        "reminder-tag" +
-                        (reminders[r.id].at <= now ? " due" : "")
-                      }
-                      onClick={() => {
-                        pick(r);
-                        open("Reminder");
-                      }}
-                    >
-                      <Bell size={15} />
-                      {reminders[r.id].at <= now ? "Due · " : ""}
-                      {reminders[r.id].kind} · {readable(reminders[r.id].at)}{" "}
-                      IST
-                    </button>
-                  )}
-                  <div className="bottom">
-                    {current(r, date) ? (
-                      <Pay r={r} />
-                    ) : (
-                      <b>Review date passed</b>
-                    )}
-                    <strong>
-                      {page === 4
-                        ? data.stages[r.id] || "Saved"
-                        : "View details"}
-                    </strong>
-                  </div>
-                </article>
-              ))}
-            </div>
+
+            {page === 0 && (
+              <div className="source-line">
+                <span role="status">{feedStatus(feeds)}</span>
+                <button className="text" onClick={() => open("Sources")}>
+                  How listings work
+                </button>
+              </div>
+            )}
+            {page === 0 && order === "Monthly pay" && list.length > 0 && (
+              <p className="sort-note">
+                Monthly amounts are ranked by starting pay. Hourly rates and
+                project budgets appear separately.
+              </p>
+            )}
+            {groupsToShow.map((group) => (
+              <div className="listing-group" key={group.label}>
+                {group.label && (
+                  <h3 className="group-title">
+                    {group.label} <span>{group.items.length}</span>
+                  </h3>
+                )}
+                <div className="grid">
+                  {group.items.map((r) => (
+                    <article key={r.id}>
+                      {head(r)}
+                      {page === 4 && reminders[r.id] && (
+                        <button
+                          className={
+                            "reminder-tag" +
+                            (reminders[r.id].at <= now ? " due" : "")
+                          }
+                          onClick={() => {
+                            pick(r);
+                            open("Reminder");
+                          }}
+                        >
+                          <Bell size={15} />
+                          {reminders[r.id].at <= now ? "Due · " : ""}
+                          {reminders[r.id].kind} ·{" "}
+                          {readable(reminders[r.id].at)} IST
+                        </button>
+                      )}
+                      <div className="bottom">
+                        {current(r, date) ? (
+                          <Pay r={r} />
+                        ) : (
+                          <b>Review date passed</b>
+                        )}
+                        <strong>
+                          {page === 4
+                            ? data.stages[r.id] || "Saved"
+                            : "View details"}
+                        </strong>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            ))}
             {!list.length && (
               <div className="box center">
                 <FolderOpen />
@@ -1010,7 +1066,7 @@ export default function Portal({ initial }) {
                 </button>
               </div>
             )}
-            {!page && list.length > limit && (
+            {!page && !grouped && list.length > limit && (
               <button
                 className="more secondary"
                 onClick={() => show(limit + 6)}
@@ -1046,17 +1102,6 @@ export default function Portal({ initial }) {
                   </p>
                   <Boards items={boardLinks} />
                 </section>
-                <div className="row small">
-                  Curated on {checked} ·{" "}
-                  {feeds.boards === -1
-                    ? "Checking employer feeds…"
-                    : feeds.boards
-                      ? feeds.boards + " employer feeds connected"
-                      : "Using curated listings"}
-                  <button className="text" onClick={() => open("Sources")}>
-                    How listings work
-                  </button>
-                </div>
               </>
             )}
             {page === 3 && (
@@ -1221,19 +1266,10 @@ export default function Portal({ initial }) {
                 </p>
               )}
               {!role.custom && <p>{role.body}</p>}
-              {role.via === "Unstop" && (
-                <p className="text">
-                  Closes at midnight as{" "}
-                  {new Date(role.until + "T00:00:00+05:30").toLocaleDateString(
-                    "en-IN",
-                    {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                      timeZone: "Asia/Kolkata",
-                    },
-                  )}{" "}
-                  begins (IST).
+              {lastDay(role) && (
+                <p className="small">
+                  Applications close at midnight IST as {shortDate(role.until)}{" "}
+                  begins.
                 </p>
               )}
               <h3>
@@ -1341,7 +1377,7 @@ export default function Portal({ initial }) {
                   ? cleanLink(role.url)
                     ? "Your link · " + new URL(role.url).hostname + ". "
                     : "No listing link saved. "
-                  : (role.live ? "Employer feed" : "Reviewed " + checked) +
+                  : (role.live ? "Employer feed" : "Curated listing") +
                     " · Apply on " +
                     role.via +
                     ". "}{" "}
@@ -1818,15 +1854,27 @@ export default function Portal({ initial }) {
             <>
               <h2>Check before you apply</h2>
               <p>
-                We reviewed listings on {checked}. We hide them at their
-                deadline or a conservative review date. Employers can close
-                listings sooner.
+                Our curated selection was reviewed on {checked}. “Last day” is
+                the final application day in India for a known deadline.
+                Internal review dates are only used to retire older posts.
+                Employers can close listings sooner.
               </p>
               <p>
                 Afterclass also checks public job boards from Paytm, Enterpret
                 and Razorpay on page load and every 30 minutes while open.
-                Skills on those cards are suggested from the job title.
+                “Fetched” records when the board returned the listing. Skills on
+                those cards are suggested from the job title.
               </p>
+              {feeds.sources?.length > 0 && (
+                <ul>
+                  {feeds.sources.map((s) => (
+                    <li key={s.name}>
+                      {s.name} ·{" "}
+                      {s.ok ? s.count + " matching roles" : "Feed unavailable"}
+                    </li>
+                  ))}
+                </ul>
+              )}
               <p>
                 LinkedIn, Internshala and other job boards open their own
                 searches. Afterclass is independent of these platforms and the

@@ -2204,3 +2204,117 @@ article .meta,
 article .pay {
   overflow-wrap: anywhere;
 }
+
+.listing-source,
+.source-line,
+.last-day,
+.group-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.listing-source {
+  margin: 0 0 15px;
+  gap: 4px 9px;
+  color: #686e83;
+  font-size: 0.81rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.listing-source span:first-child {
+  font-weight: 570;
+  color: #505778;
+}
+.listing-source span + span:before {
+  content: "·";
+  padding-right: 8px;
+}
+.last-day {
+  gap: 5px;
+  width: fit-content;
+  color: #8d4814;
+  background: #fff2e5;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  font-weight: 530;
+  margin: -4px 0 15px;
+}
+article .tags,
+.inside .tags {
+  margin-bottom: 13px;
+}
+.source-line {
+  gap: 5px 12px;
+  margin: -10px 0 20px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.source-line .text {
+  font-size: inherit;
+  font-weight: 510;
+}
+.sort-note {
+  font-size: 0.95rem;
+}
+.listing-group + .listing-group {
+  margin-top: 30px;
+}
+.group-title {
+  gap: 8px;
+  margin: 18px 0 14px;
+}
+.group-title span {
+  font: 500 0.85rem DM;
+  color: var(--purple);
+  background: var(--tint);
+  border-radius: 15px;
+  padding: 3px 9px;
+}
+.filter-actions .check-post,
+.mobile-check .check-post {
+  background: #6145d8;
+  color: white;
+  border-color: #6145d8;
+}
+.filter-actions .check-post:hover,
+.mobile-check .check-post:hover {
+  background: #5034c9;
+  box-shadow: 0 5px 14px #4a31c929;
+}
+nav button:not([aria-current]) {
+  color: #676b7f;
+  font-weight: 480;
+}
+nav button:not([aria-current]):hover {
+  color: var(--purple);
+}
+@media (min-width: 761px) {
+  nav button:not(:first-child):not(:last-child) svg {
+    display: none;
+  }
+  nav button:not(:first-child) {
+    font-size: 0.91rem;
+  }
+  .signin {
+    background: #f3f0ff;
+    color: #5840be;
+  }
+  .signin:hover {
+    color: #fff;
+  }
+}
+@media (max-width: 600px) {
+  .source-line {
+    font-size: 0.79rem;
+    margin: -6px 0 15px;
+    gap: 4px 10px;
+  }
+  .listing-source {
+    font-size: 0.8rem;
+  }
+  .mobile-check .check-post span:after {
+    content: "";
+  }
+}

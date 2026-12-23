@@ -541,6 +541,7 @@ export const roles = entries.map(
     until,
     body,
     needs: needs.split("|"),
+    reviewedOn: checked,
     high,
     field: paths[path].field,
   }),

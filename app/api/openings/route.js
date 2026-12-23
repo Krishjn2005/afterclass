@@ -1,4 +1,4 @@
-import { paths } from "../../data.js";
+import { indiaDate, paths } from "../../data.js";
 const sources = [
   [
     "Paytm",
@@ -35,6 +35,9 @@ async function load([company, api]) {
   });
   if (!res.ok) throw Error();
   const body = await res.json();
+  if (!Array.isArray(body?.jobs ?? body))
+    throw Error("Invalid employer response");
+  const fetchedAt = indiaDate();
   const result = [];
   for (const item of body.jobs || body) {
     const title = item.title || item.text || "",
@@ -61,6 +64,7 @@ async function load([company, api]) {
     result.push({
       id: company + "-" + item.id,
       live: true,
+      fetchedAt,
       company,
       title,
       url,
@@ -94,10 +98,21 @@ export async function GET() {
   const replies = await Promise.allSettled(sources.map(load));
   const ok = replies.filter((r) => r.status === "fulfilled");
   return Response.json(
-    { jobs: ok.flatMap((r) => r.value), boards: ok.length },
+    {
+      jobs: ok.flatMap((r) => r.value),
+      boards: ok.length,
+      sources: replies.map((r, i) => ({
+        name: sources[i][0],
+        ok: r.status === "fulfilled",
+        count: r.value?.length || 0,
+      })),
+    },
     {
       headers: {
-        "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=300",
+        "Cache-Control":
+          ok.length === sources.length
+            ? "public, s-maxage=1800, stale-while-revalidate=300"
+            : "public, s-maxage=60",
       },
     },
   );
