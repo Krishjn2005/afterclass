@@ -1,7 +1,6 @@
 "use client";
 import { useState, useRef } from "react";
 import {
-  ClipboardList,
   Clock3,
   Wallet,
   Check,
@@ -36,7 +35,7 @@ import {
 import { types, indiaDate } from "./data";
 
 const example =
-  "Frontend Intern at Example Studio\nRemote, Pune · 12–15 hours per week\nStipend: ₹8,000–10,000/month\nBuild pages using React, TypeScript and CSS. Submit a portfolio link.";
+  "Frontend Intern at Example Studio\nRemote, Pune · 12–15 hours per week\nStipend: ₹8,000–10,000/month\nBuild pages using React, TypeScript and CSS. Submit a portfolio link. Registration fee: ₹500.";
 const cash = (n) =>
   (n < 0 ? "−" : "") + "₹" + Math.round(Math.abs(n)).toLocaleString("en-IN");
 function Back({ go, text = "Back to role" }) {
@@ -146,13 +145,14 @@ export function PostCheck({ profile, initial, submit, ready, back }) {
         }}
       >
         <div className="sheet-hero">
-          <ClipboardList size={24} />
+          <ShieldAlert size={24} />
           <h2 ref={start} tabIndex={-1}>
-            Will it fit around classes?
+            Any red flags?
           </h2>
           <p>
-            Check the pay, hours and skills in a post from LinkedIn, Internshala
-            or your college group.
+            Paste a job description to flag fees, deposits or requests for an
+            OTP or PIN. You’ll also see pay, hours and skills. This keyword
+            check can miss scams and can’t verify an employer.
           </p>
         </div>
         <div className="tool-line">
@@ -166,7 +166,7 @@ export function PostCheck({ profile, initial, submit, ready, back }) {
                 setText(example);
               }}
             >
-              Try an example
+              Try a fee example
             </button>
           )}
           {!!text && (
@@ -257,8 +257,9 @@ export function PostCheck({ profile, initial, submit, ready, back }) {
         {initial ? "Update your listing" : "Review the details"}
       </h2>
       <p className="small">
-        This is a keyword check. Confirm each detail with the original post.
-        Afterclass hasn’t verified this employer.
+        {form.fees || form.codes
+          ? "Check the warning against the original post. Afterclass can’t verify this employer."
+          : "No warning triggered for fees, deposits, OTPs or PINs. This doesn’t guarantee the offer is safe. Verify the employer independently."}
       </p>
       <Caution job={form} />
       <div className="post-summary">

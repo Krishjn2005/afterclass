@@ -310,7 +310,11 @@ export function buildMessage(role, profile, kind, skills, proof, portfolio) {
   const roleName =
     role.title +
     (role.company &&
-    !["Freelancer.in", "Company unspecified"].includes(role.company)
+    ![
+      "Freelancer.in",
+      "Client on Freelancer.in",
+      "Company unspecified",
+    ].includes(role.company)
       ? " at " + role.company
       : "");
   const gig = role.type === "Freelance";

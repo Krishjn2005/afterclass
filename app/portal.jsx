@@ -29,7 +29,7 @@ import {
   AudioLines,
   Fingerprint,
   FolderOpen,
-  ClipboardList,
+  ShieldAlert,
   CalendarPlus,
   Bell,
   MessageSquareText,
@@ -42,7 +42,7 @@ import {
   paths,
   groups,
   cities,
-  current,
+  boardTerms,
   links,
   checked,
   nearby,
@@ -51,6 +51,9 @@ import {
 } from "./data";
 import { passkey } from "./account";
 import {
+  canList,
+  nextChecks,
+  nextMidnightIST,
   feedStatus,
   requestFeeds,
   reviewLabel,
@@ -69,6 +72,7 @@ import {
   Earnings,
 } from "./student-actions";
 import { clockIST, readable, scheduleNote, cleanLink } from "./student-tools";
+const checkTitle = "Check a job post for red flags";
 const nav = [
   ["Explore", Compass],
   ["Skill radar", TrendingUp],
@@ -255,7 +259,9 @@ function Dialog({ name, close, children }) {
     </dialog>
   );
 }
-export default function Portal({ initial }) {
+export default function Portal({ initial, initialChecks = {} }) {
+  const [checks, setChecks] = useState(initialChecks);
+
   const [compact, setCompact] = useState(false);
   const [page, setPage] = useState(0),
     [modal, open] = useState(""),
@@ -284,12 +290,57 @@ export default function Portal({ initial }) {
   const queue = useRef(Promise.resolve()),
     timer = useRef(),
     results = useRef();
+  const available = (r) => canList(r, date, checks);
   const name = data.profile?.name || account.name;
   function toast(t) {
     tell(t);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => tell(""), 2900);
   }
+  useEffect(() => {
+    let timer;
+    function atMidnight() {
+      setDate(indiaDate());
+      timer = setTimeout(atMidnight, nextMidnightIST());
+    }
+    atMidnight();
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    const projects = roles.filter(
+      (r) => r.projectId && (!r.until || date < r.until),
+    );
+    if (!projects.length) return;
+    const unknown = Object.fromEntries(projects.map((r) => [r.id, "unknown"]));
+    const interval = 15 * 60 * 1000;
+    let last = Date.now();
+    const abort = new AbortController();
+    async function refreshProjects() {
+      last = Date.now();
+      let states = unknown;
+      try {
+        const response = await fetch("/api/projects", {
+          cache: "no-store",
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(6000)]),
+        });
+        if (response.ok) states = { ...unknown, ...(await response.json()) };
+      } catch {
+        /* Do not claim an unconfirmed project is open. */
+      }
+      if (!abort.signal.aborted) setChecks((prev) => nextChecks(prev, states));
+    }
+    const checkOnReturn = () => {
+      setDate(indiaDate());
+      if (Date.now() - last >= interval) refreshProjects();
+    };
+    const poll = setInterval(refreshProjects, interval);
+    window.addEventListener("focus", checkOnReturn);
+    return () => {
+      clearInterval(poll);
+      abort.abort();
+      window.removeEventListener("focus", checkOnReturn);
+    };
+  }, [date]);
   useEffect(() => {
     let alive = true;
     async function start() {
@@ -502,18 +553,18 @@ export default function Portal({ initial }) {
     open("Opportunity details");
   }
   const checkButton = (
-    <button className="check-post" onClick={() => open("Check a job post")}>
-      <ClipboardList size={18} />
-      <span>Check a job post</span>
+    <button className="check-post" onClick={() => open(checkTitle)}>
+      <ShieldAlert size={18} />
+      <span>{checkTitle}</span>
       <ArrowRight size={16} />
     </button>
   );
   const candidates = [
     ...roles,
     ...feeds.jobs.filter(
-      (x) => !roles.some((r) => r.url === x.url && current(r, date)),
+      (x) => !roles.some((r) => r.url === x.url && available(r)),
     ),
-  ].filter((r) => current(r, date) && nearby(r, city));
+  ].filter((r) => available(r) && nearby(r, city));
 
   const matches = sortListings(
     candidates.filter((r) => {
@@ -564,6 +615,11 @@ export default function Portal({ initial }) {
   const list =
     page === 4
       ? data.saved
+          .map((r) =>
+            r.custom || r.live
+              ? r
+              : roles.find((item) => item.id === r.id) || r,
+          )
           .filter(
             (r) => stage === "All" || (data.stages[r.id] || "Saved") === stage,
           )
@@ -583,7 +639,9 @@ export default function Portal({ initial }) {
   const count = Object.keys(f).filter(
     (k) => k !== "kind" && f[k] !== filters[k],
   ).length;
-  const boardLinks = links(q, city, f.kind);
+  const boardCity = f.area === "Remote only" ? "Remote" : city;
+  const boardLinks = links(q, boardCity, f.kind, f.field);
+  const boardFocus = boardTerms(q, f.kind, f.field);
   const learned = (p) =>
     p.tasks.filter((t, i) => data.steps.includes(p.id + i)).length;
   const skillCounts = {};
@@ -672,6 +730,15 @@ export default function Portal({ initial }) {
           </span>
           <span>{reviewLabel(r)}</span>
         </div>
+        {r.projectId && (
+          <span className="project-state">
+            {available(r)
+              ? checks[r.id] === "open"
+                ? "Open for bids at last check"
+                : "Status unavailable · check source"
+              : "No longer listed"}
+          </span>
+        )}
         {deadline && (
           <span className="last-day">
             <CalendarDays size={14} />
@@ -1029,10 +1096,16 @@ export default function Portal({ initial }) {
                         </button>
                       )}
                       <div className="bottom">
-                        {current(r, date) ? (
+                        {available(r) ? (
                           <Pay r={r} />
                         ) : (
-                          <b>Review date passed</b>
+                          <b>
+                            {lastDay(r)
+                              ? "Applications closed"
+                              : r.projectId
+                                ? "Bidding unavailable"
+                                : "Review date passed"}
+                          </b>
                         )}
                         <strong>
                           {page === 4
@@ -1096,9 +1169,15 @@ export default function Portal({ initial }) {
                     </div>
                   )}
                   <p>
-                    Continue on a job board. Some sites ask you to sign in or
-                    select your filters again. Fiverr shows services you could
-                    offer.
+                    {boardFocus.skill
+                      ? "Search for “" +
+                        boardFocus.skill +
+                        "” on other platforms."
+                      : "Explore " +
+                        boardFocus.jobs +
+                        " roles, video editing projects and web development gigs."}{" "}
+                    Some boards ask you to sign in or reselect filters. Fiverr
+                    shows services you could offer.
                   </p>
                   <Boards items={boardLinks} />
                 </section>
@@ -1221,10 +1300,11 @@ export default function Portal({ initial }) {
                   </button>
                 )}
               </div>
-              {!current(role, date) && (
+              {!available(role) && (
                 <p className="warning">
-                  This listing is past its deadline or review date. Confirm
-                  availability on the original site.
+                  {lastDay(role)
+                    ? "The application deadline has passed."
+                    : "This listing is no longer active on Afterclass. Check availability on the original site."}
                 </p>
               )}
               <div className="student-actions">
@@ -1266,7 +1346,7 @@ export default function Portal({ initial }) {
                 </p>
               )}
               {!role.custom && <p>{role.body}</p>}
-              {lastDay(role) && (
+              {available(role) && lastDay(role) && (
                 <p className="small">
                   Applications close at midnight IST as {shortDate(role.until)}{" "}
                   begins.
@@ -1378,7 +1458,7 @@ export default function Portal({ initial }) {
                     ? "Your link · " + new URL(role.url).hostname + ". "
                     : "No listing link saved. "
                   : (role.live ? "Employer feed" : "Curated listing") +
-                    " · Apply on " +
+                    (available(role) ? " · Apply on " : " · Source: ") +
                     role.via +
                     ". "}{" "}
                 Verify pay and dates before sharing documents.
@@ -1435,7 +1515,7 @@ export default function Portal({ initial }) {
               </div>
             </>
           )}
-          {(modal === "Check a job post" || modal === "Edit saved post") && (
+          {(modal === checkTitle || modal === "Edit saved post") && (
             <PostCheck
               profile={data.profile}
               ready={ready}
@@ -1844,8 +1924,15 @@ export default function Portal({ initial }) {
           {modal === "Job boards" && (
             <>
               <p>
-                Search for {q || "student opportunities"} around {city}. Some
-                boards will ask you to reselect your filters or sign in.
+                {boardFocus.skill
+                  ? "Explore “" + boardFocus.skill + "”"
+                  : "Explore " +
+                    boardFocus.jobs +
+                    " roles and freelance projects"}
+                {boardCity === "Remote"
+                  ? " with remote options"
+                  : " in " + boardCity}
+                . Some boards ask you to reselect filters or sign in.
               </p>
               <Boards items={boardLinks} />
             </>
@@ -1854,10 +1941,16 @@ export default function Portal({ initial }) {
             <>
               <h2>Check before you apply</h2>
               <p>
-                Our curated selection was reviewed on {checked}. “Last day” is
-                the final application day in India for a known deadline.
-                Internal review dates are only used to retire older posts.
-                Employers can close listings sooner.
+                Each card shows its own review date. The main selection was
+                reviewed on {checked}. “Last day” is the final application day
+                in India for a known deadline. Internal review dates are only
+                used to retire older posts. Employers can close listings sooner.
+              </p>
+              <p>
+                We check curated Freelancer.in projects on page load and every
+                15 minutes while this page is open. If a check fails, only
+                projects reviewed today can stay visible, with a notice to check
+                the source.
               </p>
               <p>
                 Afterclass also checks public job boards from Paytm, Enterpret

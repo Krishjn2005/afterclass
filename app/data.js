@@ -251,7 +251,7 @@ const entries = [
   [
     "reels",
     "Instagram Reels Editor",
-    "Freelancer.in",
+    "Client on Freelancer.in",
     1,
     "Remote",
     "Fixed price",
@@ -355,7 +355,7 @@ const entries = [
   [
     "react",
     "React Landing Page",
-    "Freelancer.in",
+    "Client on Freelancer.in",
     1,
     "Remote",
     "Fixed price",
@@ -507,6 +507,11 @@ const entries = [
     "Register as a jobseeker and choose a location.|Check each employer, pay and qualification.|NCS services are free. Do not pay anyone for registration or interviews.",
   ],
 ];
+// Only public, editorially selected IDs can be queried by the project checker.
+const projects = {
+  reels: { projectId: 40877695, reviewedDate: "2026-12-23" },
+  react: { projectId: 39656200, reviewedDate: "2026-12-22" },
+};
 export const roles = entries.map(
   ([
     id,
@@ -542,6 +547,7 @@ export const roles = entries.map(
     body,
     needs: needs.split("|"),
     reviewedOn: checked,
+    ...projects[id],
     high,
     field: paths[path].field,
   }),
@@ -567,7 +573,34 @@ export const score = (r, p) =>
       r.skills.filter((s) => p.skills.includes(s)).length * 4;
 export const net = (r, h, fee, cost) =>
   (r.unit === "hour" ? (h * 52) / 12 : 1) * r.pay * (1 - fee / 100) - cost;
-export function links(query, c, kind) {
+export function boardTerms(query, kind, field) {
+  const skill =
+    query.trim() ||
+    Object.values(paths).find((p) => p.field === field)?.q ||
+    "";
+  const focus =
+    kind === "Part-time"
+      ? "part time"
+      : kind === "Government"
+        ? "government internship"
+        : kind === "Freelance"
+          ? "freelance"
+          : kind === "Internship" || !skill
+            ? "internship"
+            : "";
+  const normalized = skill.toLowerCase().replaceAll("-", " ");
+  const hasFocus =
+    normalized.includes(focus) ||
+    (focus === "internship" && /\binterns?\b/.test(normalized));
+  const jobs = hasFocus ? skill : [skill, focus].filter(Boolean).join(" ");
+  return {
+    skill,
+    jobs,
+    service: skill || "web development",
+    project: skill || "video editing",
+  };
+}
+export function links(query, c, kind, field) {
   const enc = encodeURIComponent,
     city = ["Remote", "All India"].includes(c) ? "India" : c;
   const slug = (s) =>
@@ -575,20 +608,17 @@ export function links(query, c, kind) {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
-  const q =
-    query.trim() ||
-    (kind === "All" ? "student" : kind.toLowerCase().replace("-", " "));
-  const terms = [
-    q,
-    kind === "Part-time"
-      ? "part time"
-      : kind === "Internship"
-        ? "internship"
-        : "",
-    c === "Remote" ? "remote" : "",
-  ].filter(Boolean);
-  const word = enc([...new Set(terms)].join(" ")),
-    p = slug(query.replace(/\bintern(ship)?s?\b/gi, ""));
+  const {
+    skill,
+    jobs: keywords,
+    service,
+    project,
+  } = boardTerms(query, kind, field);
+  const word = enc(
+    keywords +
+      (c === "Remote" && !/\bremote\b/i.test(keywords) ? " remote" : ""),
+  );
+  const p = slug(skill.replace(/\bintern(ship)?s?\b/gi, ""));
   const page =
     (c === "Remote" ? "work-from-home-" : "") +
     (p ? p + "-" : "") +
@@ -609,7 +639,14 @@ export function links(query, c, kind) {
     ],
     ["Internshala", "https://internshala.com/internships/" + page + "/"],
     ["Indeed", "https://in.indeed.com/jobs?q=" + word + "&l=" + enc(city)],
-    ["Unstop", "https://unstop.com/internships?searchTerm=" + enc(q)],
+    [
+      "Unstop",
+      "https://unstop.com/internships?searchTerm=" +
+        enc(
+          skill ||
+            (kind === "Government" ? "government internship" : "internship"),
+        ),
+    ],
     [
       "Apna",
       "https://apna.co/jobs/" +
@@ -618,9 +655,12 @@ export function links(query, c, kind) {
     ["Wellfound", "https://wellfound.com/location/india"],
   ];
   const gigs = [
-    ["Upwork", "https://www.upwork.com/nx/search/jobs/?q=" + enc(q)],
-    ["Freelancer.in", "https://www.freelancer.in/jobs/?keyword=" + enc(q)],
-    ["Fiverr", "https://www.fiverr.com/search/gigs?query=" + enc(q)],
+    ["Upwork", "https://www.upwork.com/nx/search/jobs/?q=" + enc(service)],
+    [
+      "Freelancer.in",
+      "https://www.freelancer.in/jobs/?keyword=" + enc(project),
+    ],
+    ["Fiverr", "https://www.fiverr.com/search/gigs?query=" + enc(service)],
   ];
   return kind === "Freelance" ? [...gigs, ...jobs] : [...jobs, ...gigs];
 }

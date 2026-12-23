@@ -2126,17 +2126,11 @@ article .tags span {
     display: block;
     margin-left: auto;
   }
-  .mobile-check .check-post span:after {
-    content: " from another platform";
-  }
   .mobile-check + .filterbar {
     margin-top: 15px;
   }
 }
 @media (max-width: 540px) {
-  .mobile-check .check-post span:after {
-    content: "";
-  }
   .mobile-check {
     margin: 12px 0;
   }
@@ -2314,7 +2308,41 @@ nav button:not([aria-current]):hover {
   .listing-source {
     font-size: 0.8rem;
   }
-  .mobile-check .check-post span:after {
-    content: "";
+}
+
+.project-state {
+  color: #565b76;
+  font-size: 0.81rem;
+  display: block;
+  margin: -3px 0 13px;
+}
+.saved-actions {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.saved-actions .check-post,
+.mobile-check .check-post {
+  white-space: normal;
+  text-align: left;
+  padding-block: 10px;
+  line-height: 1.28;
+}
+.check-post svg {
+  flex-shrink: 0;
+}
+@media (min-width: 983px) and (max-width: 1170px) {
+  .filterbar .pills {
+    gap: 6px;
+  }
+  .filterbar .pills button {
+    padding-inline: 11px;
+  }
+}
+@media (max-width: 385px) {
+  .mobile-check .check-post svg:last-child {
+    display: none;
+  }
+  .saved-actions .check-post {
+    padding-inline: 8px;
   }
 }

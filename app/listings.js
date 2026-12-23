@@ -1,4 +1,4 @@
-import { checked, score } from "./data.js";
+import { checked, current, indiaDate, score } from "./data.js";
 export const monthlyRate = (r) => (r.unit === "month" && r.pay > 0 ? r.pay : 0);
 const payGroup = (r) =>
   monthlyRate(r)
@@ -35,7 +35,10 @@ export function reviewLabel(r) {
     return r.fetchedAt
       ? "Fetched " + shortDate(r.fetchedAt)
       : "Saved feed snapshot";
-  return "Reviewed " + (r.reviewedOn || checked);
+  return (
+    "Reviewed " +
+    (r.reviewedDate ? shortDate(r.reviewedDate) : r.reviewedOn || checked)
+  );
 }
 export function sortListings(rows, order, profile) {
   const list = rows.slice();
@@ -107,5 +110,29 @@ export function feedStatus(feeds) {
   const status = feeds.boards + " of 3 employer feeds loaded.";
   return (
     status + (missed.length ? " " + missed.join(" and ") + " unavailable." : "")
+  );
+}
+
+// An unavailable project stays out even if the next request fails. On outages
+// only today's hand-reviewed projects can remain, with an explicit warning.
+export function canList(r, date, checks) {
+  if (!current(r, date)) return false;
+  if (!r.projectId) return true;
+  const state = checks[r.id] ?? "unknown";
+  return state === "open" || (state === "unknown" && r.reviewedDate === date);
+}
+export function nextChecks(previous, results) {
+  return Object.fromEntries(
+    Object.entries(results).map(([id, status]) => [
+      id,
+      status === "unknown" && previous[id] === "unavailable"
+        ? "unavailable"
+        : status,
+    ]),
+  );
+}
+export function nextMidnightIST(now = new Date()) {
+  return (
+    Date.parse(indiaDate(now) + "T00:00:00+05:30") + 86400000 - now.getTime()
   );
 }
