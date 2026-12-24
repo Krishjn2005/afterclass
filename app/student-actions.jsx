@@ -18,7 +18,6 @@ import {
   Plus,
 } from "lucide-react";
 import {
-  parsePost,
   cleanLink,
   jobFromPost,
   hoursText,
@@ -34,8 +33,6 @@ import {
 } from "./student-tools";
 import { types, indiaDate } from "./data";
 
-const example =
-  "Frontend Intern at Example Studio\nRemote, Pune · 12–15 hours per week\nStipend: ₹8,000–10,000/month\nBuild pages using React, TypeScript and CSS. Submit a portfolio link. Registration fee: ₹500.";
 const cash = (n) =>
   (n < 0 ? "−" : "") + "₹" + Math.round(Math.abs(n)).toLocaleString("en-IN");
 function Back({ go, text = "Back to role" }) {
@@ -78,7 +75,6 @@ export function Caution({ job }) {
 }
 
 export function PostCheck({ profile, initial, submit, ready, back }) {
-  const [text, setText] = useState("");
   const [form, update] = useState(() =>
     initial
       ? {
@@ -96,14 +92,6 @@ export function PostCheck({ profile, initial, submit, ready, back }) {
   );
   const [problem, warn] = useState("");
   const [skill, setSkill] = useState("");
-  const start = useRef(null);
-  function top() {
-    requestAnimationFrame(() => {
-      const dialog = start.current?.closest("dialog");
-      if (dialog) dialog.scrollTop = 0;
-      start.current?.focus({ preventScroll: true });
-    });
-  }
   function patch(changes) {
     warn("");
     update({ ...form, ...changes });
@@ -124,91 +112,6 @@ export function PostCheck({ profile, initial, submit, ready, back }) {
       patch({ skills: [...form.skills, word] });
     setSkill("");
   }
-  if (!form)
-    return (
-      <form
-        className="post-check"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (
-            text
-              .trim()
-              .replace(/https?:\/\/\S+/gi, "")
-              .trim().length < 12
-          ) {
-            warn("Paste the job description here. A link alone won’t work.");
-            return;
-          }
-          warn("");
-          update(parsePost(text));
-          top();
-        }}
-      >
-        <div className="sheet-hero">
-          <ShieldAlert size={24} />
-          <h2 ref={start} tabIndex={-1}>
-            Any red flags?
-          </h2>
-          <p>
-            Paste a job description to flag fees, deposits or requests for an
-            OTP or PIN. You’ll also see pay, hours and skills. This keyword
-            check can miss scams and can’t verify an employer.
-          </p>
-        </div>
-        <div className="tool-line">
-          <label htmlFor="raw-post">Job description</label>
-          {!text && (
-            <button
-              type="button"
-              className="text"
-              onClick={() => {
-                warn("");
-                setText(example);
-              }}
-            >
-              Try a fee example
-            </button>
-          )}
-          {!!text && (
-            <button
-              type="button"
-              className="text"
-              onClick={() => {
-                warn("");
-                setText("");
-              }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-        <textarea
-          id="raw-post"
-          rows={7}
-          maxLength={12000}
-          placeholder="Paste the text of the job post here…"
-          value={text}
-          onChange={(e) => {
-            warn("");
-            setText(e.target.value);
-          }}
-          required
-          autoComplete="off"
-        />
-        <p className="small">
-          Checked in this browser. Only the details you review and save go to
-          your shortlist.
-        </p>
-        {problem && (
-          <p className="warning" role="alert">
-            {problem}
-          </p>
-        )}
-        <button className="primary full">
-          Check this post <ArrowRight size={17} />
-        </button>
-      </form>
-    );
   const matched = form.skills.filter((s) =>
     profile?.skills?.some((x) => x.toLowerCase() === s.toLowerCase()),
   );
@@ -241,26 +144,8 @@ export function PostCheck({ profile, initial, submit, ready, back }) {
         submit(jobFromPost(form, initial?.id || "my-" + crypto.randomUUID()));
       }}
     >
-      <Back
-        go={() => {
-          if (initial) back();
-          else {
-            update(null);
-            warn("");
-            setSkill("");
-            top();
-          }
-        }}
-        text={initial ? "Back to role" : "Edit pasted text"}
-      />
-      <h2 ref={start} tabIndex={-1}>
-        {initial ? "Update your listing" : "Review the details"}
-      </h2>
-      <p className="small">
-        {form.fees || form.codes
-          ? "Check the warning against the original post. Afterclass can’t verify this employer."
-          : "No warning triggered for fees, deposits, OTPs or PINs. This doesn’t guarantee the offer is safe. Verify the employer independently."}
-      </p>
+      <Back go={back} />
+      <h2>Update your listing</h2>
       <Caution job={form} />
       <div className="post-summary">
         <div>

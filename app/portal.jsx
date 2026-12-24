@@ -66,6 +66,7 @@ import {
   sortListings,
   sections,
 } from "./listings";
+import { Checker } from "./checker";
 import GoogleButton from "./google-button";
 import {
   PostCheck,
@@ -1475,7 +1476,8 @@ export default function Portal({ initial, initialChecks = {} }) {
               </div>
             </>
           )}
-          {(modal === checkTitle || modal === "Edit saved post") && (
+          {modal === checkTitle && <Checker />}
+          {modal === "Edit saved post" && (
             <PostCheck
               profile={data.profile}
               ready={ready}
@@ -1955,11 +1957,12 @@ export default function Portal({ initial, initialChecks = {} }) {
                 </p>
               )}
               <p>
-                Pasted descriptions and message drafts stay in your browser.
-                Opening Google Calendar sends the event details to Google.
-                External sites may receive your city and search terms when you
-                open their links. Afterclass does not send your profile to
-                employers or apply for you.
+                Pasted descriptions, screenshots and message drafts stay in your
+                browser. A standalone link is sent to our server for a one-time
+                check. Opening Google Calendar sends the event details to
+                Google. External sites may receive your city and search terms
+                when you open their links. Afterclass does not send your profile
+                to employers or apply for you.
               </p>
               <p>
                 Never pay to interview or send one-time codes, banking PINs or

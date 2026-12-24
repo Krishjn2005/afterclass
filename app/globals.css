@@ -2346,3 +2346,25 @@ nav button:not([aria-current]):hover {
     padding-inline: 8px;
   }
 }
+.inside label.upload {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  cursor: pointer;
+  margin: 0;
+  overflow: hidden;
+}
+.upload input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.upload:focus-within {
+  outline: 2px solid var(--purple);
+}
+.post-check .post-summary {
+  display: block;
+  scroll-margin: 68px;
+}
