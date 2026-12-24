@@ -12,7 +12,8 @@
     "start": "next start",
     "test": "node --experimental-test-module-mocks --test tests/*.test.mjs",
     "predev": "node scripts/ocr.mjs",
-    "prebuild": "node scripts/ocr.mjs"
+    "prebuild": "node scripts/ocr.mjs",
+    "test:phone": "node scripts/phone.mjs"
   },
   "dependencies": {
     "@sentry/nextjs": "11.29.0",
@@ -30,5 +31,8 @@
     "react-dom": "19.2.6",
     "tesseract.js": "7.0.0",
     "tldts": "7.6.10"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
   }
 }
