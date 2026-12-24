@@ -68,6 +68,7 @@ import {
   sections,
 } from "./listings";
 import { Checker } from "./checker";
+import EmployerForm from "./employer-form";
 import GoogleButton from "./google-button";
 import {
   PostCheck,
@@ -256,9 +257,38 @@ function Dialog({ name, close, children }) {
     </dialog>
   );
 }
-export default function Portal({ initial, initialChecks = {} }) {
+export default function Portal({
+  initial,
+  initialChecks = {},
+  acceptRoles = false,
+}) {
   const [checks, setChecks] = useState(initialChecks);
 
+  const [approved, setApproved] = useState([]);
+  useEffect(() => {
+    if (!acceptRoles) return;
+    const controller = new AbortController();
+    async function reload() {
+      try {
+        const res = await fetch("/api/submissions", {
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(5500),
+          ]),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.jobs)) setApproved(data.jobs);
+        }
+      } catch {}
+    }
+    reload();
+    window.addEventListener("focus", reload);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", reload);
+    };
+  }, [acceptRoles]);
   const [compact, setCompact] = useState(false);
   const [page, setPage] = useState(0),
     [modal, open] = useState(""),
@@ -585,7 +615,12 @@ export default function Portal({ initial, initialChecks = {} }) {
     </button>
   );
   const feedWarning = feedStatus(feeds);
-  const active = activeListings(roles, feeds.jobs, date, checks);
+  const visible = activeListings(roles, feeds.jobs, date, checks);
+  const urls = new Set(visible.map((r) => r.url));
+  const active = [
+    ...visible,
+    ...approved.filter((r) => !urls.has(r.url) && available(r)),
+  ];
   const candidates = active.filter((r) => nearby(r, city));
 
   const { matches: scoped, allCount } = searchListings(candidates, city, f, q);
@@ -1272,6 +1307,9 @@ export default function Portal({ initial, initialChecks = {} }) {
       </main>
       <footer className="wrap">
         <span>Afterclass · Made for students in India</span>
+        {acceptRoles && (
+          <button onClick={() => open("Post a role")}>Post a role</button>
+        )}
         {["Job boards", "Sources", "Privacy & safety"].map((t) => (
           <button key={t} onClick={() => open(t)}>
             {t}
@@ -1285,6 +1323,7 @@ export default function Portal({ initial, initialChecks = {} }) {
       )}
       {modal && (
         <Dialog name={modal} key={modal} close={() => open("")}>
+          {modal === "Post a role" && acceptRoles && <EmployerForm />}
           {modal === "Opportunity details" && (
             <>
               {head(role, true)}
@@ -1345,18 +1384,22 @@ export default function Portal({ initial, initialChecks = {} }) {
                 </p>
               )}
               {!role.custom && <p>{role.body}</p>}
-              <h3>
-                {role.type === "Government"
-                  ? "Eligibility & next steps"
-                  : role.live || role.custom
-                    ? "What to check"
-                    : "What you’ll need"}
-              </h3>
-              <ul>
-                {role.needs.map((n) => (
-                  <li key={n}>{n}</li>
-                ))}
-              </ul>
+              {role.needs.length > 0 && (
+                <>
+                  <h3>
+                    {role.type === "Government"
+                      ? "Eligibility & next steps"
+                      : role.live || role.custom
+                        ? "What to check"
+                        : "What you’ll need"}
+                  </h3>
+                  <ul>
+                    {role.needs.map((n) => (
+                      <li key={n}>{n}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {role.id === "pm" && (
                 <Boards
                   items={[
@@ -1450,7 +1493,11 @@ export default function Portal({ initial, initialChecks = {} }) {
                   ? cleanLink(role.url)
                     ? "Your link · " + new URL(role.url).hostname + ". "
                     : "No listing link saved. "
-                  : (role.live ? "Employer feed" : "Curated listing") +
+                  : (role.submitted
+                      ? "Submitted role"
+                      : role.live
+                        ? "Employer feed"
+                        : "Curated listing") +
                     (available(role) ? " · Apply on " : " · Source: ") +
                     role.via +
                     ". "}{" "}
@@ -1982,12 +2029,13 @@ export default function Portal({ initial, initialChecks = {} }) {
                 </p>
               )}
               <p>
-                Pasted descriptions, screenshots and message drafts stay in your
-                browser. A standalone link is sent to our server for a one-time
-                check. Opening Google Calendar sends the event details to
-                Google. External sites may receive your city and search terms
-                when you open their links. Afterclass does not send your profile
-                to employers or apply for you.
+                Employer submissions go to private storage for review. Only
+                approved roles appear publicly. Pasted descriptions, screenshots
+                and message drafts stay in your browser. A standalone link is
+                sent to our server for a one-time check. Opening Google Calendar
+                sends the event details to Google. External sites may receive
+                your city and search terms when you open their links. Afterclass
+                does not send your profile to employers or apply for you.
               </p>
               <p>
                 Never pay to interview or send one-time codes, banking PINs or

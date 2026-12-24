@@ -119,6 +119,7 @@ const fetchTimeIST = new Intl.DateTimeFormat("en-IN", {
 });
 export function reviewLabel(r) {
   if (r.custom) return "Added by you";
+  if (r.submitted) return "Approved for publication";
   if (r.live) {
     const stamp = r.fetchedAt;
     if (!stamp || !Number.isFinite(Date.parse(stamp)))

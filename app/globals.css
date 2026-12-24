@@ -2371,3 +2371,13 @@ nav button:not([aria-current]):hover {
   display: block;
   scroll-margin: 68px;
 }
+.moderation {
+  overflow-wrap: anywhere;
+}
+.moderation p {
+  white-space: pre-wrap;
+}
+.inside form input[type="date"] {
+  max-width: 100%;
+  min-width: 0;
+}

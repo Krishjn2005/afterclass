@@ -1,3 +1,4 @@
+import { ownerClaim } from "./admin-auth.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createHash } from "node:crypto";
 
@@ -32,6 +33,7 @@ export async function googleIdentity(
   const id = createHash("sha256").update(payload.sub).digest("hex");
   return {
     sub: "google-" + id,
+    ...ownerClaim(payload, "google-" + id),
     provider: "Google",
     givenName:
       typeof payload.given_name === "string"
