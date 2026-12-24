@@ -51,6 +51,7 @@ import {
 import { passkey } from "./account";
 import {
   activeListings,
+  listingSkills,
   canList,
   nextChecks,
   watchIndiaDate,
@@ -668,14 +669,7 @@ export default function Portal({
   const boardFocus = boardTerms(q, f.kind, f.field);
   const learned = (p) =>
     p.tasks.filter((t, i) => data.steps.includes(p.id + i)).length;
-  const skillCounts = {};
-  for (const r of candidates)
-    if (!r.live && r.type !== "Government")
-      for (const skill of r.skills)
-        skillCounts[skill] = (skillCounts[skill] || 0) + 1;
-  const stats = Object.entries(skillCounts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8);
+  const skills = page === 1 ? listingSkills(candidates) : [];
   function steps(p) {
     return (
       <div className="steps">
@@ -957,14 +951,14 @@ export default function Portal({
             </div>
           </>
         ) : (
-          <section className="sub">
+          <section className={page === 4 ? "sub" : "sub compact"}>
             <div>
-              <strong>{nav[page][0]}</strong>
+              {page === 4 && <strong>{nav[page][0]}</strong>}
               <h1>
                 {
                   [
                     "",
-                    "Which skills are in demand?",
+                    "Find work by skill.",
                     "Build a skill, step by step.",
                     "Explore government schemes.",
                     "Your shortlist.",
@@ -975,7 +969,7 @@ export default function Portal({
                 {
                   [
                     "",
-                    "Compare the skills in student listings with freelance demand.",
+                    "Choose a skill from curated roles near you and remote opportunities.",
                     "Learn for free and create work you can show.",
                     "Check benefits, eligibility and application windows on official portals.",
                     due
@@ -1269,24 +1263,18 @@ export default function Portal({
         {page === 1 && (
           <>
             <section className="box">
-              <h2>Skills in this selection</h2>
-              <p>
-                How many curated roles include each skill for your location,
-                including remote work. This is a small sample. Select a skill to
-                find opportunities.
-              </p>
-              <div className="bars">
-                {stats.map(([s, n]) => (
-                  <button key={s} onClick={() => search(s, true)}>
-                    <span>{s}</span>
-                    <span className="track">
-                      <b style={{ width: (n * 100) / stats[0][1] + "%" }} />
-                    </span>
-                    {n}
-                  </button>
-                ))}
-              </div>
-              {!stats.length && <p>No current sample for this location.</p>}
+              <h2>Skills in current listings</h2>
+              {skills.length ? (
+                <div className="choices skill-tags">
+                  {skills.map((skill) => (
+                    <button key={skill} onClick={() => search(skill, true)}>
+                      {skill}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p>No current sample for this location.</p>
+              )}
             </section>
             <h2>Top freelance skills by category</h2>
             <p className="intro">

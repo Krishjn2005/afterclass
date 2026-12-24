@@ -157,7 +157,6 @@ nav button,
 .lesson,
 footer,
 .sub,
-.bars button,
 .ranks button,
 .steps label,
 .inside label.check {
@@ -195,8 +194,7 @@ footer button:hover,
 .sort select:hover,
 .choices a:hover,
 .choices button:hover,
-.ranks button:hover,
-.bars button:hover {
+.ranks button:hover {
   color: var(--purple);
 }
 nav button[aria-current] {
@@ -803,26 +801,15 @@ footer span {
   border-radius: 10px;
   transition: width 0.25s;
 }
-.bars,
+.skill-tags {
+  margin-top: 18px;
+}
+.skill-tags button {
+  min-height: 42px;
+}
 .ranks {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px 40px;
-}
-.bars button {
-  gap: 14px;
-  text-align: left;
-  padding: 5px;
-}
-.bars .track {
-  height: 9px;
-  flex: 1;
-  margin: 0;
-}
-.bars .track b {
-  background: linear-gradient(90deg, #b8a8ff, #7056ee);
-}
-.ranks {
   gap: 18px;
 }
 .ranks section {
@@ -1241,9 +1228,6 @@ dialog::backdrop {
   .ranks {
     gap: 12px;
   }
-  .bars {
-    grid-template-columns: 1fr;
-  }
   .tags span {
     font-size: 0.8rem;
   }
@@ -1644,9 +1628,6 @@ dialog::backdrop {
 .inside .steps label,
 .inside label.check {
   display: flex;
-}
-.bars button > span:first-child {
-  width: 120px;
 }
 .courseMatches,
 .courseMatches button {
@@ -2380,4 +2361,19 @@ nav button:not([aria-current]):hover {
 .inside form input[type="date"] {
   max-width: 100%;
   min-width: 0;
+}
+
+.sub.compact {
+  padding: clamp(18px, 2vw, 28px);
+  margin-bottom: 20px;
+  gap: 14px;
+}
+.sub.compact h1 {
+  font-size: clamp(1.56rem, 2.6vw, 2.3rem);
+  margin: 0;
+}
+.sub.compact p {
+  font-size: 1rem;
+  margin-top: 6px;
+  line-height: 1.45;
 }

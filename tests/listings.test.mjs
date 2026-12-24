@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { indiaDate, nearby, roles } from "../app/data.js";
 import {
   activeListings,
+  listingSkills,
   watchIndiaDate,
   allCategories,
   categoryHint,
@@ -209,5 +210,25 @@ test("cards and details show the inclusive day, including on deadline day", () =
   assert.equal(deadlineLabel(role, role.until), "Closed · 7 Jan 2027");
   for (const r of roles.filter((r) => !lastDay(r))) {
     assert.equal(deadlineLabel(r, indiaDate()), "");
+  }
+});
+test("skills are unique, alphabetical and each opens matching work", () => {
+  const candidates = roles.filter((r) => nearby(r, "Pune"));
+  const skills = listingSkills(candidates);
+  assert.ok(skills.length);
+  assert.deepEqual(
+    skills,
+    [...new Set(skills)].sort((a, b) => a.localeCompare(b, "en-IN")),
+  );
+  assert.deepEqual(
+    listingSkills(roles.filter((r) => r.type === "Government")),
+    [],
+  );
+  for (const skill of skills) {
+    const { matches } = searchListings(candidates, "Pune", filters, skill);
+    assert.ok(
+      matches.some((r) => r.skills.includes(skill)),
+      skill,
+    );
   }
 });

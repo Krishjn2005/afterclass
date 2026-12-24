@@ -76,6 +76,15 @@ export function searchListings(candidates, city, f, q) {
   return { matches, allCount: allMatches.length };
 }
 
+export function listingSkills(candidates) {
+  const skills = candidates
+    .filter(
+      (r) => !r.live && !r.custom && !r.submitted && r.type !== "Government",
+    )
+    .flatMap((r) => r.skills);
+  return [...new Set(skills)].sort((a, b) => a.localeCompare(b, "en-IN"));
+}
+
 const payGroup = (r) =>
   monthlyRate(r)
     ? 0
