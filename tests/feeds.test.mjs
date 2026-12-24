@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { groupFor, mergeFeeds, timeoutFor } from "../app/feed-groups.js";
-import { boards, category, load, toListing } from "../app/employer-feeds.js";
+import {
+  boards,
+  category,
+  load,
+  toListing,
+  feedPay,
+} from "../app/employer-feeds.js";
 import { makeCache, interval } from "../app/feed-cache.js";
 import {
   reviewLabel,
@@ -146,4 +152,39 @@ test("merged responses deduplicate tracking links and only warn on failures", ()
   const result = mergeFeeds(live, { boards: 0, jobs: [older], sources: [] });
   assert.deepEqual(result.jobs, [paytm]);
   assert.match(feedStatus(result), /refresh openings/);
+});
+
+test("structured employer pay keeps the exact interval and lower amount", () => {
+  // Paytm's public Lever entry 7da888f0-9a71-4941-a0c9-db906eb89447.
+  const observed = {
+    min: 5000,
+    max: 5000,
+    interval: "per-month-salary",
+    currency: "INR",
+  };
+  assert.deepEqual(feedPay(observed), { pay: 5000, unit: "month" });
+  const posting = {
+    id: "7da888f0-9a71-4941-a0c9-db906eb89447",
+    text: "Talent Acquisition Intern",
+    hostedUrl:
+      "https://jobs.lever.co/paytm/7da888f0-9a71-4941-a0c9-db906eb89447",
+    categories: { location: "Gurugram, Haryana", commitment: "Intern" },
+  };
+  const actual = toListing(
+    boards[0],
+    { ...posting, salaryRange: observed },
+    new Date().toISOString(),
+  );
+  assert.equal(actual.pay, observed.min);
+  assert.equal(actual.unit, "month");
+  assert.deepEqual(feedPay(null), { unit: "Not stated" });
+  assert.equal(feedPay({ ...observed, interval: undefined }).pay, undefined);
+  assert.equal(feedPay({ ...observed, currency: undefined }).pay, undefined);
+  assert.equal(feedPay({ ...observed, min: null }).pay, undefined);
+  const known = roles.find((r) => r.high && r.unit === "month");
+  assert.deepEqual(feedPay({ ...observed, min: known.pay, max: known.high }), {
+    unit: "month",
+    pay: known.pay,
+    high: known.high,
+  });
 });

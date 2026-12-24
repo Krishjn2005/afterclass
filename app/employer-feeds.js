@@ -151,6 +151,29 @@ export function sourceDates(item, provider, fetchedAt) {
   };
 }
 
+// Preserve explicit amounts and intervals. Never estimate monthly pay from other units.
+export function feedPay(range) {
+  if (!range || (!Number.isFinite(range.min) && !Number.isFinite(range.max)))
+    return { unit: "Not stated" };
+  const { min, max, interval, currency } = range;
+  const unit =
+    interval === "per-month-salary"
+      ? "month"
+      : interval === "per-hour-wage"
+        ? "hour"
+        : null;
+  if (
+    !unit ||
+    currency !== "INR" ||
+    !Number.isSafeInteger(min) ||
+    min < 1 ||
+    !Number.isSafeInteger(max) ||
+    max < min
+  )
+    return { unit: "See source for pay" };
+  return { pay: min, unit, ...(max > min ? { high: max } : {}) };
+}
+
 export function toListing(source, item, fetchedAt) {
   const [company, provider] = source;
   if (
@@ -215,7 +238,7 @@ export function toListing(source, item, fetchedAt) {
     path,
     field: paths[path].field,
     skills: paths[path].topics.split(", ").slice(0, 2),
-    unit: "Not stated",
+    ...feedPay(item.salaryRange),
     body:
       "From the employer’s board for " +
       loc +

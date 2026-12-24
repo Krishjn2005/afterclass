@@ -33,10 +33,13 @@ export function makeCache(
   group = "general",
 ) {
   const path = prefix + group + ".json";
+  // Older Lever snapshots lacked structured pay. Keep them as fallback until a successful read.
+  const schema = group === "lever" ? 2 : 1;
   let state = {},
     pending;
   async function refresh() {
-    let etag;
+    let etag,
+      dirty = false;
     if (persist()) {
       const previous = await bounded(restore(path)).catch(() => null);
       if (previous) {
@@ -51,17 +54,20 @@ export function makeCache(
       sources.map(async (source) => {
         const id = source[2],
           prior = state[id];
-        if (prior?.until > now()) return;
+        if (prior?.until > now() && (prior.schema ?? 1) === schema) return;
+        dirty = true;
         try {
           const fresh = await fetcher(source);
           state[id] = {
             ...fresh,
+            schema,
             ok: true,
             checked: now(),
             until: now() + interval,
           };
         } catch {
           state[id] = {
+            schema,
             jobs: prior?.jobs || [],
             fetchedAt: prior?.fetchedAt || null,
             ok: false,
@@ -71,7 +77,7 @@ export function makeCache(
         }
       }),
     );
-    if (persist()) {
+    if (dirty && persist()) {
       // A conflicting refresh must never overwrite a newer snapshot.
       await bounded(
         put(path, JSON.stringify(state), {
