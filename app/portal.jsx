@@ -68,6 +68,7 @@ import {
   sections,
 } from "./listings";
 import { Checker } from "./checker";
+import { reportLink } from "./reports";
 import EmployerForm from "./employer-form";
 import GoogleButton from "./google-button";
 import {
@@ -261,9 +262,11 @@ export default function Portal({
   initial,
   initialChecks = {},
   acceptRoles = false,
+  reportAddress = "",
 }) {
   const [checks, setChecks] = useState(initialChecks);
 
+  const report = reportLink(reportAddress);
   const [approved, setApproved] = useState([]);
   useEffect(() => {
     if (!acceptRoles) return;
@@ -1311,6 +1314,11 @@ export default function Portal({
         {acceptRoles && (
           <button onClick={() => open("Post a role")}>Post a role</button>
         )}
+        {report && (
+          <a className="text" href={report}>
+            Report a problem
+          </a>
+        )}
         {["Job boards", "Sources", "Privacy & safety"].map((t) => (
           <button key={t} onClick={() => open(t)}>
             {t}
@@ -1502,7 +1510,12 @@ export default function Portal({
                     (available(role) ? " · Apply on " : " · Source: ") +
                     role.via +
                     ". "}{" "}
-                Verify pay and dates before sharing documents.
+                Confirm pay and dates before sharing documents.{" "}
+                {report && (
+                  <a className="text" href={reportLink(reportAddress, role)}>
+                    Report listing
+                  </a>
+                )}
               </p>
               <div className="actions">
                 <button

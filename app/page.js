@@ -5,9 +5,11 @@ import { projectChecks } from "./projects";
 
 export const dynamic = "force-dynamic";
 export default async function Home() {
+  const reportAddress = process.env.REPORT_EMAIL?.trim() || "";
   const checks = await projectChecks();
   return (
     <Portal
+      reportAddress={reportAddress}
       acceptRoles={submissionsEnabled()}
       initial={indiaDate()}
       initialChecks={checks}
