@@ -295,6 +295,18 @@ export default function Portal({ initial, initialChecks = {} }) {
   }
   useEffect(() => watchIndiaDate(setDate), []);
   useEffect(() => {
+    const changed = (event) => {
+      if (event.key === "afterclass-auth-change" || event.persisted)
+        location.reload();
+    };
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", changed);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", changed);
+    };
+  }, []);
+  useEffect(() => {
     const projects = roles.filter(
       (r) => r.projectId && (!r.until || date < r.until),
     );
@@ -403,10 +415,15 @@ export default function Portal({ initial, initialChecks = {} }) {
             method: "PUT",
             headers: {
               "X-Afterclass": "student",
+              "X-Afterclass-Sync": account.syncKey,
               "Content-Type": "application/json",
             },
             body: JSON.stringify(erase ? null : s),
           });
+          if (r.status === 409 || r.status === 401) {
+            location.reload();
+            return;
+          }
           if (!r.ok) throw Error();
           fail("");
         })
