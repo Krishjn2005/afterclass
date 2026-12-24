@@ -678,15 +678,19 @@ export function ReminderForm({
   );
 }
 
-export function Earnings({ role, profile, back }) {
+export function Earnings({ role: listing, profile, back }) {
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState("month");
+  const role = listing || { pay: Number(amount), unit };
   const project = role.unit === "project";
-  const [hours, h] = useState(String(defaultHours(role))),
+  const [hours, h] = useState(listing ? String(defaultHours(listing)) : ""),
     [extra, add] = useState(""),
     [fees, fee] = useState(""),
     [cost, travel] = useState("");
   const period = project ? "project" : "week";
   const calc = earnings(role, +hours, +extra, +fees, +cost);
   const invalid =
+    !(role.pay > 0) ||
     !Number.isFinite(calc.total) ||
     !Number.isFinite(calc.hourly) ||
     +hours <= 0 ||
@@ -698,12 +702,43 @@ export function Earnings({ role, profile, back }) {
   const cap = { "Under 10": 9, "10–20": 20, "20–30": 30 }[profile?.hours];
   return (
     <div className="worth">
-      <Back go={back} />
-      <RoleLabel role={role} />
-      <p>
-        Starting with {cash(role.pay)} per {role.unit}. Adjust the example to
-        match your actual schedule.
-      </p>
+      {!listing ? (
+        <>
+          <h2>Take-home calculator</h2>
+          <p>
+            Enter the offer and the time it takes, including any unpaid work.
+          </p>
+          <div className="pair">
+            <label>
+              Offered pay (₹)
+              <input
+                type="number"
+                min="0"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </label>
+            <label>
+              Pay period
+              <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+                <option value="month">Monthly</option>
+                <option value="hour">Hourly</option>
+                <option value="project">Per project</option>
+              </select>
+            </label>
+          </div>
+        </>
+      ) : (
+        <>
+          <Back go={back} />
+          <RoleLabel role={role} />
+          <p>
+            Starting with {cash(role.pay)} per {role.unit}. Adjust the example
+            to match your actual schedule.
+          </p>
+        </>
+      )}
       <div className="pair">
         <label>
           Work hrs / {period}
@@ -753,7 +788,11 @@ export function Earnings({ role, profile, back }) {
           />
         </label>
       </div>
-      {invalid ? (
+      {!listing && (!amount || !hours) ? (
+        <p className="small">
+          Enter pay and work hours to see your hourly rate.
+        </p>
+      ) : invalid ? (
         <p className="warning">
           Use positive work hours, non-negative expenses and a fee between 0%
           and 100%. Check the total hours.

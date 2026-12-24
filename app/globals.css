@@ -1854,9 +1854,37 @@ dialog.welcome {
 .saved-actions .check-post {
   background: white;
 }
-.mobile-check {
-  display: none;
+.home-tools {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 18px 0;
 }
+.home-tools .check-post {
+  min-height: 46px;
+}
+.home-tools + .filterbar {
+  margin-top: 18px;
+}
+.calc-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  text-align: left;
+  font-weight: 560;
+}
+.calc-link svg {
+  flex: none;
+}
+.calc-link:hover {
+  text-decoration: underline;
+}
+nav button:first-child:not([aria-current]) {
+  font-weight: 620;
+  color: var(--purple);
+}
+
 .student-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2088,8 +2116,11 @@ article .tags span {
   }
 }
 @media (max-width: 982px) {
-  .filter-actions .check-post {
-    display: none;
+  .calc-link {
+    font-size: 0.92rem;
+    justify-content: center;
+    width: 100%;
+    margin-top: 4px;
   }
   .mobile-check {
     display: block;
@@ -2250,13 +2281,11 @@ article .tags,
   border-radius: 15px;
   padding: 3px 9px;
 }
-.filter-actions .check-post,
 .mobile-check .check-post {
   background: #6145d8;
   color: white;
   border-color: #6145d8;
 }
-.filter-actions .check-post:hover,
 .mobile-check .check-post:hover {
   background: #5034c9;
   box-shadow: 0 5px 14px #4a31c929;

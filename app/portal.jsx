@@ -30,6 +30,7 @@ import {
   Fingerprint,
   FolderOpen,
   ShieldAlert,
+  Calculator,
   CalendarPlus,
   Bell,
   MessageSquareText,
@@ -80,9 +81,10 @@ import {
   Earnings,
 } from "./student-actions";
 import { clockIST, readable, scheduleNote, cleanLink } from "./student-tools";
+const calculatorTitle = "What will you really earn per hour?";
 const checkTitle = "Check a job post for red flags";
 const nav = [
-  ["Explore", Compass],
+  ["Find work", Compass],
   ["Skill radar", TrendingUp],
   ["Learn", BookOpen],
   ["Govt schemes", Landmark],
@@ -913,7 +915,16 @@ export default function Portal({
                 </form>
               </div>
             </section>
-            <div className="mobile-check">{checkButton}</div>
+            <div className="mobile-check home-tools">
+              {checkButton}
+              <button
+                className="text calc-link"
+                onClick={() => open(calculatorTitle)}
+              >
+                <Calculator size={18} />
+                {calculatorTitle}
+              </button>
+            </div>
             <div className="filterbar">
               <div className="pills">
                 {kinds.map(([title, I], i) => {
@@ -934,7 +945,6 @@ export default function Portal({
                 })}
               </div>
               <div className="filter-actions">
-                {checkButton}
                 <button
                   aria-label="Filters"
                   className="secondary filters"
@@ -1622,6 +1632,7 @@ export default function Portal({
               back={backToJob}
             />
           )}
+          {modal === calculatorTitle && <Earnings profile={data.profile} />}
           {modal === "Estimate take-home pay" && (
             <Earnings profile={data.profile} role={role} back={backToJob} />
           )}
