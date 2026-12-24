@@ -84,6 +84,21 @@ test("monthly rankings ignore the top of a range and separate rates with other u
     [["enc", "auto", "lim"], ["vision"], ["reels"], ["cube"]],
   );
   assert.equal(monthlyRate(r("vision")), 0);
+  assert.equal(monthlyRate(r("lim")), 2000);
+  assert.ok(r("lim").high > r("enc").pay);
+  assert.deepEqual(
+    sections(a, "Monthly pay").map((g) => g.label),
+    [
+      "Monthly pay",
+      "Hourly pay",
+      "Project budgets",
+      "Pay varies or isn’t listed",
+    ],
+  );
+  const sorted = sortListings(roles, "Monthly pay");
+  const monthly = sorted.filter((x) => monthlyRate(x) > 0);
+  assert.deepEqual(sorted.slice(0, monthly.length), monthly);
+  assert.ok(monthly.every((x, i) => !i || x.pay <= monthly[i - 1].pay));
 });
 test("last day means the last inclusive IST day for a known deadline, never an editorial removal", () => {
   const zen = roles.find((r) => r.id === "zen");

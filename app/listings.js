@@ -1,5 +1,7 @@
 import { checked, current, indiaDate, local, paths, score } from "./data.js";
-export const monthlyRate = (r) => (r.unit === "month" && r.pay > 0 ? r.pay : 0);
+// The catalogue and submission schema store the lower end in pay and the optional upper end in high.
+export const monthlyRate = (r) =>
+  r.unit === "month" && Number.isFinite(r.pay) && r.pay > 0 ? r.pay : 0;
 
 export const filters = {
   kind: "All",

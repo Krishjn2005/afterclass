@@ -1079,8 +1079,9 @@ export default function Portal({
             )}
             {page === 0 && order === "Monthly pay" && list.length > 0 && (
               <p className="sort-note">
-                Monthly amounts are ranked by starting pay. Hourly rates and
-                project budgets appear separately.
+                Monthly amounts are ranked by starting pay. Hourly rates,
+                project budgets and roles without a stated rate appear
+                separately below.
               </p>
             )}
             {groupsToShow.map((group) => (
