@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { groupFor, mergeFeeds, timeoutFor } from "../app/feed-groups.js";
 import { boards, category, load, toListing } from "../app/employer-feeds.js";
 import { makeCache, interval } from "../app/feed-cache.js";
 import {
@@ -55,7 +56,7 @@ test("stalled responses have independent time limits", async (t) => {
   const get = makeCache(boards.slice(0, 3), load, Date.now, () => false);
   const work = get();
   await new Promise(setImmediate);
-  t.mock.timers.tick(4500);
+  t.mock.timers.tick(timeoutFor("lever"));
   const result = await work;
   assert.equal(result.boards, 2);
   assert.deepEqual(
@@ -99,4 +100,50 @@ test("only eligible entry-level and India listings pass, with no guessed dates",
   const result = sortListings([row, earlier, later], "Newest first");
   assert.deepEqual(result, [later, earlier, row]);
   assert.deepEqual(sections(result, "Newest first")[1].items, [row]);
+});
+
+test("a slow Lever response does not hold up the other boards or lose its full time budget", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.includes("lever.co")) {
+      await new Promise((resolve) => setTimeout(resolve, 7200));
+      return Response.json([]);
+    }
+    return Response.json({ jobs: [] });
+  });
+  const fetchGroup = (group) =>
+    makeCache(
+      boards.filter((b) => groupFor(b) === group),
+      load,
+      Date.now,
+      () => false,
+    )();
+  let done = false;
+  const slower = fetchGroup("lever").then((result) => {
+    done = true;
+    return result;
+  });
+  const first = await fetchGroup("general");
+  assert.equal(done, false);
+  assert.ok(first.boards > 0);
+  assert.equal(feedStatus(mergeFeeds(first, { boards: null })), "");
+  t.mock.timers.tick(7200);
+  const final = mergeFeeds(first, await slower);
+  assert.equal(final.boards, boards.length);
+  assert.equal(feedStatus(final), "");
+});
+test("merged responses deduplicate tracking links and only warn on failures", () => {
+  const live = {
+    boards: 1,
+    jobs: [paytm],
+    sources: [{ name: paytm.company, ok: true }],
+  };
+  const older = {
+    ...paytm,
+    id: "snapshot-" + paytm.id,
+    url: paytm.url + "?utm_source=ref",
+  };
+  const result = mergeFeeds(live, { boards: 0, jobs: [older], sources: [] });
+  assert.deepEqual(result.jobs, [paytm]);
+  assert.match(feedStatus(result), /refresh openings/);
 });

@@ -199,7 +199,7 @@ export function sections(list, order) {
   return [{ label: "", items: list }];
 }
 export const fallback = () => ({ boards: 0, jobs: [], sources: [] });
-export async function requestFeeds(signal, wait = 7500) {
+export async function requestFeeds(signal, wait = 15500, group = "") {
   let timer;
   const guard = new AbortController();
   const cancel = () => guard.abort();
@@ -207,7 +207,10 @@ export async function requestFeeds(signal, wait = 7500) {
   try {
     const answer = await Promise.race([
       (async () => {
-        const res = await fetch("/api/openings", { signal: guard.signal });
+        const res = await fetch(
+          group ? "/api/openings?group=" + group : "/api/openings",
+          { signal: guard.signal },
+        );
         if (!res.ok) throw Error("Feed unavailable");
         return res.json();
       })(),
@@ -221,7 +224,8 @@ export async function requestFeeds(signal, wait = 7500) {
     if (
       !Number.isInteger(answer?.boards) ||
       answer.boards < 0 ||
-      !Array.isArray(answer.jobs)
+      !Array.isArray(answer.jobs) ||
+      answer.jobs.some((row) => !row?.id || !URL.canParse(row.url))
     )
       return fallback();
     return answer;

@@ -1,3 +1,4 @@
+import { groupFor, timeoutFor } from "./feed-groups.js";
 import { cities, indiaDate, paths } from "./data.js";
 
 // Only public boards selected by Afterclass. Never accept a feed URL from a request.
@@ -251,10 +252,13 @@ export async function load(source) {
     return await Promise.race([
       readBoard(source, controller.signal),
       new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          controller.abort();
-          reject(new Error("Board timed out"));
-        }, 4500);
+        timer = setTimeout(
+          () => {
+            controller.abort();
+            reject(new Error("Board timed out"));
+          },
+          timeoutFor(groupFor(source)),
+        );
       }),
     ]);
   } finally {

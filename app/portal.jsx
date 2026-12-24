@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Compass,
   BookOpen,
@@ -69,6 +69,7 @@ import {
   sortListings,
   sections,
 } from "./listings";
+import { mergeFeeds, timeoutFor } from "./feed-groups";
 import { Checker } from "./checker";
 import { reportLink } from "./reports";
 import EmployerForm from "./employer-form";
@@ -267,6 +268,47 @@ function Dialog({ name, close, children }) {
     </dialog>
   );
 }
+function useFeed(group) {
+  const [feed, load] = useState({ jobs: [], boards: null });
+  useEffect(() => {
+    const controller = new AbortController();
+    let id,
+      refreshing = false,
+      nextAt = 0;
+    async function refresh() {
+      if (refreshing || Date.now() < nextAt || controller.signal.aborted)
+        return;
+      refreshing = true;
+      const next = await requestFeeds(
+        controller.signal,
+        timeoutFor(group) + 3500,
+        group,
+      );
+      refreshing = false;
+      if (controller.signal.aborted) return;
+      load((previous) =>
+        next.boards === 0 && !next.jobs.length && !next.sources?.length
+          ? { ...next, jobs: previous.jobs }
+          : next,
+      );
+      const delay = Number.isFinite(next.nextRefreshAt)
+        ? Math.min(21600000, Math.max(60000, next.nextRefreshAt - Date.now()))
+        : 600000;
+      nextAt = Date.now() + delay;
+      clearTimeout(id);
+      id = setTimeout(refresh, delay);
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", refresh);
+      clearTimeout(id);
+    };
+  }, [group]);
+  return feed;
+}
+
 export default function Portal({
   initial,
   initialChecks = {},
@@ -325,7 +367,9 @@ export default function Portal({
     [stage, select] = useState("All"),
     [courses, find] = useState(""),
     [custom, enter] = useState("");
-  const [feeds, load] = useState({ jobs: [], boards: null }),
+  const general = useFeed("general"),
+    lever = useFeed("lever");
+  const feeds = useMemo(() => mergeFeeds(general, lever), [general, lever]),
     [now, setNow] = useState(initial + "T00:00");
   const queue = useRef(Promise.resolve()),
     timer = useRef(),
@@ -418,34 +462,6 @@ export default function Portal({
       init(true);
     }
     start();
-    const controller = new AbortController();
-    let id,
-      refreshing = false,
-      nextAt = 0;
-    async function refresh() {
-      if (refreshing || Date.now() < nextAt || !alive) return;
-      refreshing = true;
-      setDate(indiaDate());
-      load((previous) =>
-        previous.boards === null ? { ...previous, boards: -1 } : previous,
-      );
-      const next = await requestFeeds(controller.signal);
-      refreshing = false;
-      if (!alive) return;
-      load((previous) =>
-        next.boards === 0 && !next.jobs.length && !next.sources?.length
-          ? { ...next, jobs: previous.jobs }
-          : next,
-      );
-      const delay = Number.isFinite(next.nextRefreshAt)
-        ? Math.min(21600000, Math.max(60000, next.nextRefreshAt - Date.now()))
-        : 600000;
-      nextAt = Date.now() + delay;
-      clearTimeout(id);
-      id = setTimeout(refresh, delay);
-    }
-    refresh();
-    window.addEventListener("focus", refresh);
     const tick = () => {
       setNow(clockIST());
       setDate(indiaDate());
@@ -459,9 +475,6 @@ export default function Portal({
     media.addEventListener("change", mobilePrompt);
     return () => {
       alive = false;
-      controller.abort();
-      window.removeEventListener("focus", refresh);
-      clearTimeout(id);
       clearInterval(clock);
       window.removeEventListener("focus", tick);
       media.removeEventListener("change", mobilePrompt);

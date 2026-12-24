@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import assert from "node:assert/strict";
 import { boards, toListing } from "../app/employer-feeds.js";
+import { groupFor } from "../app/feed-groups.js";
 import { roles } from "../app/data.js";
 const port = 31876,
   origin = "http://127.0.0.1:" + port;
@@ -35,13 +36,13 @@ const server = () =>
     { env, stdio: ["ignore", "pipe", "inherit"] },
   );
 let browser, child;
-const jobs = [];
+const jobs = { general: [], lever: [] };
 if (process.env.BOARD_FIXTURES) {
   for (const b of boards) {
     const body = JSON.parse(
       readFileSync(process.env.BOARD_FIXTURES + "/" + b[2] + ".json", "utf8"),
     );
-    jobs.push(
+    jobs[groupFor(b)].push(
       ...(body.jobs || body)
         .map((r) => toListing(b, r, new Date().toISOString()))
         .filter(Boolean),
@@ -81,7 +82,11 @@ try {
       errors.push(err.message);
     });
     await page.route("**/*", (route) => {
-      const { pathname, origin: host } = new URL(route.request().url());
+      const {
+        pathname,
+        origin: host,
+        searchParams,
+      } = new URL(route.request().url());
       if (host !== origin) return route.abort();
       if (pathname === "/api/student")
         return route.fulfill({ json: { passkey: true } });
@@ -89,8 +94,10 @@ try {
       if (pathname === "/api/openings")
         return route.fulfill({
           json: {
-            boards: boards.length,
-            jobs,
+            boards: boards.filter(
+              (b) => groupFor(b) === searchParams.get("group"),
+            ).length,
+            jobs: jobs[searchParams.get("group")],
             sources: [],
             nextRefreshAt: Date.now() + 21600000,
           },
@@ -219,7 +226,7 @@ try {
       await page.getByLabel("Sort results").selectOption(order);
       await check(order.split(" ")[0]);
     }
-    if (jobs.length) {
+    if (jobs.general.length || jobs.lever.length) {
       await page.locator(".opener").first().click();
       await check("feed");
       await close();

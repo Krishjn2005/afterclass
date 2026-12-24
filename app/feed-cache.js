@@ -1,11 +1,12 @@
 import { get, put } from "@vercel/blob";
 import { boards, load } from "./employer-feeds.js";
 import { indiaDate } from "./data.js";
+import { groupFor, mergeFeeds } from "./feed-groups.js";
 export const interval = 6 * 60 * 60 * 1000;
-const path =
+const prefix =
   "afterclass-feed-cache/v1/" +
   (process.env.VERCEL_ENV === "production" ? "production" : "preview") +
-  ".json";
+  "/";
 const durable = () =>
   !!process.env.BLOB_READ_WRITE_TOKEN && !!process.env.VERCEL_ENV;
 function bounded(work, ms = 900) {
@@ -17,20 +18,27 @@ function bounded(work, ms = 900) {
     }),
   ]).finally(() => clearTimeout(timer));
 }
-async function restore() {
+async function restore(path) {
   const file = await get(path, { access: "private", useCache: false });
   if (!file) return {};
   const state = await new Response(file.stream).json();
   return { state, etag: file.blob.etag };
 }
 
-export function makeCache(sources, fetcher, now = Date.now, persist = durable) {
+export function makeCache(
+  sources,
+  fetcher,
+  now = Date.now,
+  persist = durable,
+  group = "general",
+) {
+  const path = prefix + group + ".json";
   let state = {},
     pending;
   async function refresh() {
     let etag;
     if (persist()) {
-      const previous = await bounded(restore()).catch(() => null);
+      const previous = await bounded(restore(path)).catch(() => null);
       if (previous) {
         etag = previous.etag;
         for (const [key, entry] of Object.entries(previous.state || {})) {
@@ -83,31 +91,32 @@ export function makeCache(sources, fetcher, now = Date.now, persist = durable) {
       await pending;
     }
     const today = indiaDate(new Date(now()));
-    const distinct = new Map(),
-      ids = new Set();
     const summary = sources.map(([name, , id]) => {
-      const { jobs, ok, fetchedAt } = state[id];
-      for (const row of jobs) {
-        if ((row.deadlineDay && row.deadlineDay < today) || ids.has(row.id))
-          continue;
-        const url = new URL(row.url);
-        url.hash = "";
-        for (const k of [...url.searchParams.keys()])
-          if (/^utm_|^(gh_src|ref|source)$/i.test(k))
-            url.searchParams.delete(k);
-        const key = url.href.replace(/\/$/, "");
-        if (distinct.has(key)) continue;
-        distinct.set(key, row);
-        ids.add(row.id);
-      }
+      const { ok, fetchedAt } = state[id];
       return { name, ok, fetchedAt };
     });
-    return {
-      jobs: [...distinct.values()],
+    return mergeFeeds({
+      jobs: sources
+        .flatMap((s) => state[s[2]].jobs)
+        .filter((row) => !row.deadlineDay || row.deadlineDay >= today),
       boards: summary.filter((b) => b.ok).length,
       sources: summary,
       nextRefreshAt: Math.min(...sources.map((s) => state[s[2]].until)),
-    };
+    });
   };
 }
-export const openings = makeCache(boards, load);
+const grouped = (group) =>
+  makeCache(
+    boards.filter((s) => groupFor(s) === group),
+    load,
+    Date.now,
+    durable,
+    group,
+  );
+const general = grouped("general"),
+  lever = grouped("lever");
+export async function openings(group) {
+  if (group === "general") return general();
+  if (group === "lever") return lever();
+  return mergeFeeds(...(await Promise.all([general(), lever()])));
+}
