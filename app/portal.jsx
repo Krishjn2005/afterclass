@@ -57,6 +57,7 @@ import {
   feedStatus,
   requestFeeds,
   reviewLabel,
+  sourceLabel,
   lastDay,
   deadlineLabel,
   filters,
@@ -261,7 +262,7 @@ export default function Portal({ initial, initialChecks = {} }) {
   const [compact, setCompact] = useState(false);
   const [page, setPage] = useState(0),
     [modal, open] = useState(""),
-    [city, setCity] = useState("Pune"),
+    [city, setCity] = useState("All India"),
     [date, setDate] = useState(initial),
     [role, pick] = useState(roles[0]),
     [path, choose] = useState(paths.web);
@@ -276,7 +277,7 @@ export default function Portal({ initial, initialChecks = {} }) {
     [d, set] = useState(filters),
     [term, type] = useState(""),
     [q, query] = useState(""),
-    [order, sort] = useState("Recommended"),
+    [order, sort] = useState("Newest first"),
     [limit, show] = useState(6),
     [stage, select] = useState("All"),
     [courses, find] = useState(""),
@@ -375,16 +376,33 @@ export default function Portal({ initial, initialChecks = {} }) {
     }
     start();
     const controller = new AbortController();
+    let id,
+      refreshing = false,
+      nextAt = 0;
     async function refresh() {
+      if (refreshing || Date.now() < nextAt || !alive) return;
+      refreshing = true;
       setDate(indiaDate());
       load((previous) =>
         previous.boards === null ? { ...previous, boards: -1 } : previous,
       );
       const next = await requestFeeds(controller.signal);
-      if (alive) load(next);
+      refreshing = false;
+      if (!alive) return;
+      load((previous) =>
+        next.boards === 0 && !next.jobs.length && !next.sources?.length
+          ? { ...next, jobs: previous.jobs }
+          : next,
+      );
+      const delay = Number.isFinite(next.nextRefreshAt)
+        ? Math.min(21600000, Math.max(60000, next.nextRefreshAt - Date.now()))
+        : 600000;
+      nextAt = Date.now() + delay;
+      clearTimeout(id);
+      id = setTimeout(refresh, delay);
     }
     refresh();
-    const id = setInterval(refresh, 1800000);
+    window.addEventListener("focus", refresh);
     const tick = () => {
       setNow(clockIST());
       setDate(indiaDate());
@@ -399,7 +417,8 @@ export default function Portal({ initial, initialChecks = {} }) {
     return () => {
       alive = false;
       controller.abort();
-      clearInterval(id);
+      window.removeEventListener("focus", refresh);
+      clearTimeout(id);
       clearInterval(clock);
       window.removeEventListener("focus", tick);
       media.removeEventListener("change", mobilePrompt);
@@ -468,7 +487,7 @@ export default function Portal({ initial, initialChecks = {} }) {
     filter(filters);
     type("");
     query("");
-    sort("Recommended");
+    sort("Newest first");
     select("All");
     find("");
   }
@@ -565,6 +584,7 @@ export default function Portal({ initial, initialChecks = {} }) {
       <ArrowRight size={16} />
     </button>
   );
+  const feedWarning = feedStatus(feeds);
   const active = activeListings(roles, feeds.jobs, date, checks);
   const candidates = active.filter((r) => nearby(r, city));
 
@@ -687,6 +707,7 @@ export default function Portal({ initial, initialChecks = {} }) {
                 : "Personal post"
               : r.via}
           </span>
+          {sourceLabel(r) && <span>{sourceLabel(r)}</span>}
           <span>{reviewLabel(r)}</span>
         </div>
         {r.projectId && (
@@ -971,7 +992,7 @@ export default function Portal({ initial, initialChecks = {} }) {
                       ? "Results for “" + q + "”"
                       : count || f.kind !== "All"
                         ? "Matching opportunities"
-                        : data.profile
+                        : data.profile && order === "Recommended"
                           ? "Picked for you"
                           : "Explore opportunities"}
               </h2>
@@ -981,7 +1002,12 @@ export default function Portal({ initial, initialChecks = {} }) {
                   <Select
                     label="Sort results"
                     value={order}
-                    items={["Recommended", "Monthly pay", "Closing soon"]}
+                    items={[
+                      "Newest first",
+                      "Recommended",
+                      "Monthly pay",
+                      "Closing soon",
+                    ]}
                     change={sort}
                   />
                 </div>
@@ -1010,7 +1036,7 @@ export default function Portal({ initial, initialChecks = {} }) {
 
             {page === 0 && (
               <div className="source-line">
-                <span role="status">{feedStatus(feeds)}</span>
+                {feedWarning && <span role="status">{feedWarning}</span>}
                 <button className="text" onClick={() => open("Sources")}>
                   How listings work
                 </button>
@@ -1922,21 +1948,13 @@ export default function Portal({ initial, initialChecks = {} }) {
                 the source.
               </p>
               <p>
-                Afterclass also checks public job boards from Paytm, Enterpret
-                and Razorpay on page load and every 30 minutes while open.
-                “Fetched” records when the board returned the listing. Skills on
-                those cards are suggested from the job title.
+                Public employer boards refresh on demand every six hours. If a
+                board is unavailable, its last successful results may remain
+                visible. “Last fetched” shows that retrieval time in India.
+                “Posted” and “Created” use the dates supplied by the employer’s
+                system. Listings without either date appear last under Newest
+                first. Skills on feed cards are suggestions based on the title.
               </p>
-              {feeds.sources?.length > 0 && (
-                <ul>
-                  {feeds.sources.map((s) => (
-                    <li key={s.name}>
-                      {s.name} ·{" "}
-                      {s.ok ? s.count + " matching roles" : "Feed unavailable"}
-                    </li>
-                  ))}
-                </ul>
-              )}
               <p>
                 LinkedIn, Internshala and other job boards open their own
                 searches. Afterclass is independent of these platforms and the

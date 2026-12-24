@@ -67,7 +67,9 @@ export function searchListings(candidates, city, f, q) {
       : allMatches.filter(
           (r) =>
             r.type === f.kind ||
-            (f.kind === "Internship" && ["cube", "lim"].includes(r.id)),
+            (f.kind === "Internship" &&
+              (["cube", "lim"].includes(r.id) ||
+                ["Trainee", "Apprentice", "Fresher"].includes(r.type))),
         );
   return { matches, allCount: allMatches.length };
 }
@@ -89,11 +91,12 @@ const payLabels = [
 // Unstop dates in the catalogue are exclusive IST dates. Other expiry dates
 // manage our editorial queue. They are not application deadlines.
 export const lastDay = (r) =>
-  !r.live && !r.custom && r.via === "Unstop" && r.until
+  r.deadlineDay ||
+  (!r.live && !r.custom && r.via === "Unstop" && r.until
     ? new Date(Date.parse(r.until + "T00:00:00Z") - 86400000)
         .toISOString()
         .slice(0, 10)
-    : "";
+    : "");
 export const shortDate = (d) =>
   new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", {
     day: "numeric",
@@ -108,19 +111,48 @@ export function deadlineLabel(r, date) {
     ? "Closed · " + shortDate(day)
     : "Apply by " + shortDate(day) + ", 11:59 pm IST";
 }
+const fetchTimeIST = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
 export function reviewLabel(r) {
   if (r.custom) return "Added by you";
-  if (r.live)
-    return r.fetchedAt
-      ? "Fetched " + shortDate(r.fetchedAt)
-      : "Saved feed snapshot";
+  if (r.live) {
+    const stamp = r.fetchedAt;
+    if (!stamp || !Number.isFinite(Date.parse(stamp)))
+      return "Saved feed snapshot";
+    // Old saved roles only recorded a date. Don't infer a time for them.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(stamp))
+      return "Last fetched " + shortDate(stamp);
+    const time = new Date(stamp);
+    return (
+      "Last fetched " +
+      shortDate(indiaDate(time)) +
+      ", " +
+      fetchTimeIST.format(time).toLowerCase() +
+      " IST"
+    );
+  }
   return (
     "Reviewed " +
     (r.reviewedDate ? shortDate(r.reviewedDate) : r.reviewedOn || checked)
   );
 }
+const sourceDate = (r) => r.postedAt || r.createdAt || "";
+export function sourceLabel(r) {
+  const instant = Date.parse(sourceDate(r));
+  if (!Number.isFinite(instant)) return "";
+  return (
+    (r.postedAt ? "Posted " : "Created ") +
+    shortDate(indiaDate(new Date(instant)))
+  );
+}
 export function sortListings(rows, order, profile) {
   const list = rows.slice();
+  if (order === "Newest first")
+    return list.sort((a, b) => sourceDate(b).localeCompare(sourceDate(a)));
   if (order === "Monthly pay")
     return list.sort(
       (a, b) => payGroup(a) - payGroup(b) || monthlyRate(b) - monthlyRate(a),
@@ -132,6 +164,14 @@ export function sortListings(rows, order, profile) {
   return list.sort((a, b) => score(b, profile) - score(a, profile));
 }
 export function sections(list, order) {
+  if (order === "Newest first") {
+    const dated = list.filter(sourceDate);
+    const other = list.filter((r) => !sourceDate(r));
+    return [
+      { label: "", items: dated },
+      { label: dated.length ? "Posting date not provided" : "", items: other },
+    ].filter((g) => g.items.length);
+  }
   if (order === "Monthly pay")
     return payLabels
       .map((label, i) => ({
@@ -168,7 +208,7 @@ export async function requestFeeds(signal, wait = 7500) {
     ]);
     if (
       !Number.isInteger(answer?.boards) ||
-      answer.boards < 1 ||
+      answer.boards < 0 ||
       !Array.isArray(answer.jobs)
     )
       return fallback();
@@ -181,21 +221,25 @@ export async function requestFeeds(signal, wait = 7500) {
   }
 }
 export function feedStatus(feeds) {
-  if (feeds.boards === null) return "Employer listings load with JavaScript.";
-  if (feeds.boards === -1) return "Checking employer feeds…";
-  if (!feeds.boards)
-    return "Employer feeds unavailable. Showing curated listings only.";
+  if (feeds.boards == null || feeds.boards === -1) return "";
   const missed = feeds.sources?.filter((s) => !s.ok).map((s) => s.name) || [];
-  const status = feeds.boards + " of 3 employer feeds loaded.";
+  if (feeds.boards && !missed.length) return "";
+  if (!feeds.boards && !feeds.jobs?.length)
+    return "Employer openings are unavailable. Showing curated listings only.";
+  const who =
+    missed.length && missed.length <= 3
+      ? missed.join(" and ")
+      : "some employers";
   return (
-    status + (missed.length ? " " + missed.join(" and ") + " unavailable." : "")
+    "Couldn’t refresh openings from " + who + ". Check the last fetched times."
   );
 }
 
 // An unavailable project stays out even if the next request fails. On outages
 // only today's hand-reviewed projects can remain, with an explicit warning.
 export function canList(r, date, checks) {
-  if (!current(r, date)) return false;
+  if (!current(r, date) || (r.deadlineDay && date > r.deadlineDay))
+    return false;
   if (!r.projectId) return true;
   const state = checks[r.id] ?? "unknown";
   return state === "open" || (state === "unknown" && r.reviewedDate === date);

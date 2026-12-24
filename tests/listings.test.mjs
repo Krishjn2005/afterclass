@@ -94,7 +94,7 @@ test("last day means the last inclusive IST day for a known deadline, never an e
   assert.equal(reviewLabel(roles[0]), "Reviewed 22 Dec 2026");
   assert.equal(
     reviewLabel({ live: true, fetchedAt: "2026-12-23" }),
-    "Fetched 23 Dec 2026",
+    "Last fetched 23 Dec 2026",
   );
   assert.equal(reviewLabel({ custom: true }), "Added by you");
 });
@@ -108,7 +108,7 @@ test("hung request and response with no data both fall back to curated listings"
   assert.doesNotMatch(feedStatus({ boards: null }), /Checking/);
   assert.match(
     feedStatus({ boards: 2, sources: [{ name: "Paytm", ok: false }] }),
-    /Paytm unavailable/,
+    /refresh openings from Paytm/,
   );
 });
 
