@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { roles } from "../app/data.js";
+import { nearby, roles } from "../app/data.js";
 import {
+  allCategories,
+  searchListings,
+  filters,
   sortListings,
   sections,
   lastDay,
@@ -47,4 +50,68 @@ test("hung request and response with no data both fall back to curated listings"
     feedStatus({ boards: 2, sources: [{ name: "Paytm", ok: false }] }),
     /Paytm unavailable/,
   );
+});
+
+test("a new Pune software search leaves Government and finds Software & AI Intern", () => {
+  const pune = roles.filter((r) => nearby(r, "Pune"));
+  const government = { ...filters, kind: "Government" };
+  const limited = searchListings(pune, "Pune", government, "software");
+  assert.equal(limited.matches.length, 0);
+  const expanded = searchListings(
+    pune,
+    "Pune",
+    allCategories(government),
+    "software",
+  );
+  assert.ok(expanded.matches.some((r) => r.title === "Software & AI Intern"));
+  assert.equal(limited.allCount, expanded.matches.length);
+  assert.equal(government.kind, "Government");
+});
+
+test("other categories keep the same city, field, source and pay constraints", () => {
+  const current = {
+    ...filters,
+    kind: "Government",
+    area: "In my city",
+    source: "Wellfound",
+    field: "Technology",
+    paid: true,
+    min: 1,
+  };
+  const { matches, allCount } = searchListings(
+    roles,
+    "Pune",
+    current,
+    "SOFTWARE",
+  );
+  assert.equal(matches.length, 0);
+  assert.equal(allCount, 1);
+  const expanded = allCategories(current);
+  assert.deepEqual(expanded, { ...current, kind: "All" });
+  assert.deepEqual(
+    searchListings(roles, "Pune", expanded, "software").matches.map(
+      (r) => r.title,
+    ),
+    ["Software & AI Intern"],
+  );
+  assert.equal(
+    searchListings(
+      roles,
+      "Pune",
+      { ...current, area: "Remote only" },
+      "software",
+    ).allCount,
+    0,
+  );
+});
+
+test("a genuine miss has no alternatives and a selected tab still narrows results", () => {
+  const government = { ...filters, kind: "Government" };
+  const miss = searchListings(roles, "Pune", government, "no-such-keyword");
+  assert.deepEqual(miss, { matches: [], allCount: 0 });
+  const tab = searchListings(roles, "Pune", government, "");
+  assert.ok(
+    tab.matches.length > 0 && tab.matches.every((r) => r.type === "Government"),
+  );
+  assert.equal(tab.allCount, roles.length);
 });

@@ -46,7 +46,6 @@ import {
   links,
   checked,
   nearby,
-  local,
   indiaDate,
 } from "./data";
 import { passkey } from "./account";
@@ -59,7 +58,9 @@ import {
   reviewLabel,
   lastDay,
   shortDate,
-  monthlyRate,
+  filters,
+  allCategories,
+  searchListings,
   sortListings,
   sections,
 } from "./listings";
@@ -98,14 +99,6 @@ const icons = [
   BriefcaseBusiness,
   Shapes,
 ];
-const filters = {
-  kind: "All",
-  area: "All locations",
-  field: "All fields",
-  source: "All sources",
-  paid: false,
-  min: 0,
-};
 const empty = { saved: [], stages: {}, steps: [], reminders: {} },
   guest = "afterclass-guest-v1",
   profile = {
@@ -475,6 +468,7 @@ export default function Portal({ initial, initialChecks = {} }) {
   }
   function search(v, clear = false) {
     if (clear) reset();
+    else filter(allCategories);
     open("");
     type(v);
     query(v.trim());
@@ -566,52 +560,9 @@ export default function Portal({ initial, initialChecks = {} }) {
     ),
   ].filter((r) => available(r) && nearby(r, city));
 
-  const matches = sortListings(
-    candidates.filter((r) => {
-      if (
-        f.kind !== "All" &&
-        r.type !== f.kind &&
-        !(f.kind === "Internship" && ["cube", "lim"].includes(r.id))
-      )
-        return false;
-      if (
-        (f.area === "Remote only" && r.city !== "Remote") ||
-        (f.area === "In my city" && !local(r, city))
-      )
-        return false;
-      if (
-        (f.field !== "All fields" && f.field !== r.field) ||
-        (f.source !== "All sources" && f.source !== r.via) ||
-        (f.paid && !r.pay) ||
-        monthlyRate(r) < f.min
-      )
-        return false;
-      const text = [
-        r.field === "Technology" ? "DSA System design engineering" : "",
-        r.title,
-        r.company,
-        r.city,
-        r.field,
-        r.type,
-        r.via,
-        r.body,
-        ...r.skills,
-        ...r.needs,
-        paths[r.path].topics,
-        paths[r.path].title,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return q
-        .toLowerCase()
-        .replace(/internships?/g, "intern")
-        .replace(/\bmern\b/g, "web")
-        .split(/\s+/)
-        .every((word) => text.includes(word));
-    }),
-    order,
-    data.profile,
-  );
+  const { matches: scoped, allCount } = searchListings(candidates, city, f, q);
+  const matches = sortListings(scoped, order, data.profile);
+  const canExpand = page === 0 && matches.length === 0 && allCount > 0;
   const list =
     page === 4
       ? data.saved
@@ -1035,7 +986,8 @@ export default function Portal({ initial, initialChecks = {} }) {
             </div>
             {!page && !!(count || q || f.kind !== "All") && (
               <div className="row small">
-                {matches.length} matches · {city}
+                {matches.length} {matches.length === 1 ? "match" : "matches"} ·{" "}
+                {city}
                 <button className="text" onClick={reset}>
                   Clear all
                 </button>
@@ -1124,19 +1076,38 @@ export default function Portal({ initial, initialChecks = {} }) {
                 <h3>
                   {page
                     ? "Nothing saved here yet"
-                    : "No matching listings here"}
+                    : canExpand
+                      ? "No " + f.kind + " matches"
+                      : "No matching listings here"}
                 </h3>
-                <p>
-                  {page
-                    ? "Bookmark a role or update its status to see it here."
-                    : "Try broader filters or continue on the job boards below."}
-                </p>
-                <button
-                  className="primary"
-                  onClick={() => (page ? go(0) : reset())}
-                >
-                  {page ? "Explore opportunities" : "Reset filters"}
-                </button>
+                {canExpand ? (
+                  <button
+                    className="primary"
+                    style={{
+                      whiteSpace: "normal",
+                      maxWidth: "100%",
+                      textAlign: "center",
+                    }}
+                    onClick={() => search(q)}
+                  >
+                    Show {allCount} {allCount === 1 ? "match" : "matches"} in
+                    all categories
+                  </button>
+                ) : (
+                  <>
+                    <p>
+                      {page
+                        ? "Bookmark a role or update its status to see it here."
+                        : "Try broader filters or continue on the job boards below."}
+                    </p>
+                    <button
+                      className="primary"
+                      onClick={() => (page ? go(0) : reset())}
+                    >
+                      {page ? "Explore opportunities" : "Reset filters"}
+                    </button>
+                  </>
+                )}
               </div>
             )}
             {!page && !grouped && list.length > limit && (

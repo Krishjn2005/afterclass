@@ -1,5 +1,67 @@
-import { checked, current, indiaDate, score } from "./data.js";
+import { checked, current, indiaDate, local, paths, score } from "./data.js";
 export const monthlyRate = (r) => (r.unit === "month" && r.pay > 0 ? r.pay : 0);
+
+export const filters = {
+  kind: "All",
+  area: "All locations",
+  field: "All fields",
+  source: "All sources",
+  paid: false,
+  min: 0,
+};
+
+export const allCategories = (active) => ({ ...active, kind: "All" });
+
+export function searchListings(candidates, city, f, q) {
+  const words = q
+    .toLowerCase()
+    .replace(/internships?/g, "intern")
+    .replace(/\bmern\b/g, "web")
+    .split(/\s+/);
+
+  // Apply every constraint except the category before counting the alternatives.
+  const allMatches = candidates.filter((r) => {
+    if (
+      (f.area === "Remote only" && r.city !== "Remote") ||
+      (f.area === "In my city" && !local(r, city))
+    )
+      return false;
+    if (
+      (f.field !== "All fields" && f.field !== r.field) ||
+      (f.source !== "All sources" && f.source !== r.via) ||
+      (f.paid && !r.pay) ||
+      monthlyRate(r) < f.min
+    )
+      return false;
+    const text = [
+      r.field === "Technology" ? "DSA System design engineering" : "",
+      r.title,
+      r.company,
+      r.city,
+      r.field,
+      r.type,
+      r.via,
+      r.body,
+      ...r.skills,
+      ...r.needs,
+      paths[r.path].topics,
+      paths[r.path].title,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  const matches =
+    f.kind === "All"
+      ? allMatches
+      : allMatches.filter(
+          (r) =>
+            r.type === f.kind ||
+            (f.kind === "Internship" && ["cube", "lim"].includes(r.id)),
+        );
+  return { matches, allCount: allMatches.length };
+}
+
 const payGroup = (r) =>
   monthlyRate(r)
     ? 0
