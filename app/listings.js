@@ -12,6 +12,16 @@ export const filters = {
 
 export const allCategories = (active) => ({ ...active, kind: "All" });
 
+export function categoryHint({ matches, allCount }) {
+  if (matches.length || !allCount) return "";
+  return (
+    "Show " +
+    allCount +
+    (allCount === 1 ? " match" : " matches") +
+    " in all categories"
+  );
+}
+
 export function searchListings(candidates, city, f, q) {
   const words = q
     .toLowerCase()

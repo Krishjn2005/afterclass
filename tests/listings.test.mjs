@@ -5,6 +5,7 @@ import {
   activeListings,
   watchIndiaDate,
   allCategories,
+  categoryHint,
   searchListings,
   filters,
   sortListings,
@@ -115,6 +116,15 @@ test("a new Pune software search leaves Government and finds Software & AI Inter
   const government = { ...filters, kind: "Government" };
   const limited = searchListings(pune, "Pune", government, "software");
   assert.equal(limited.matches.length, 0);
+  assert.equal(categoryHint({ matches: [], allCount: 0 }), "");
+  assert.equal(
+    categoryHint({ matches: [], allCount: 1 }),
+    "Show 1 match in all categories",
+  );
+  assert.equal(
+    categoryHint({ matches: [], allCount: 2 }),
+    "Show 2 matches in all categories",
+  );
   const expanded = searchListings(
     pune,
     "Pune",
@@ -123,6 +133,7 @@ test("a new Pune software search leaves Government and finds Software & AI Inter
   );
   assert.ok(expanded.matches.some((r) => r.title === "Software & AI Intern"));
   assert.equal(limited.allCount, expanded.matches.length);
+  assert.equal(categoryHint(expanded), "");
   assert.equal(government.kind, "Government");
 });
 

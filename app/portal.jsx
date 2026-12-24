@@ -61,6 +61,7 @@ import {
   shortDate,
   filters,
   allCategories,
+  categoryHint,
   searchListings,
   sortListings,
   sections,
@@ -551,7 +552,7 @@ export default function Portal({ initial, initialChecks = {} }) {
 
   const { matches: scoped, allCount } = searchListings(candidates, city, f, q);
   const matches = sortListings(scoped, order, data.profile);
-  const canExpand = page === 0 && matches.length === 0 && allCount > 0;
+  const canExpand = page === 0 && categoryHint({ matches, allCount });
   const list =
     page === 4
       ? data.saved
@@ -1079,8 +1080,7 @@ export default function Portal({ initial, initialChecks = {} }) {
                     }}
                     onClick={() => search(q)}
                   >
-                    Show {allCount} {allCount === 1 ? "match" : "matches"} in
-                    all categories
+                    {canExpand}
                   </button>
                 ) : (
                   <>
