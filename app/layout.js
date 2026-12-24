@@ -1,4 +1,5 @@
 import "./globals.css";
+import Traffic from "./analytics";
 export const metadata = {
   title: "Afterclass — Student jobs, internships & freelance work",
   description:
@@ -8,7 +9,10 @@ export const metadata = {
 export default function Layout({ children }) {
   return (
     <html lang="en-IN">
-      <body>{children}</body>
+      <body>
+        {children}
+        {process.env.ANALYTICS_ENABLED === "true" && <Traffic />}
+      </body>
     </html>
   );
 }

@@ -56,7 +56,7 @@ test("External search parameters stay encoded", () => {
 });
 test("Employer feed ignores failures and off-board destinations", async (t) => {
   t.mock.method(globalThis, "fetch", async (url) => {
-    if (!url.includes("lever.co")) throw Error("offline");
+    if (!url.includes("/postings/paytm?")) throw Error("offline");
     const posting = {
       id: 1,
       text: "Design Intern",

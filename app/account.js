@@ -16,17 +16,24 @@ export async function postAccount(action, response) {
   return r.json();
 }
 
+function refreshAccount() {
+  try {
+    localStorage.setItem("afterclass-auth-change", String(Date.now()));
+  } catch {}
+  location.reload();
+}
+
 export function signedIn() {
   try {
     sessionStorage.setItem("afterclass-setup", "yes");
   } catch {}
-  location.reload();
+  refreshAccount();
 }
 
 export async function passkey(action) {
   const optionsJSON = await postAccount(action);
   if (action === "logout") {
-    location.reload();
+    refreshAccount();
     return;
   }
   const result = await (action === "register"

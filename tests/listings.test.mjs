@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 import { indiaDate, nearby, roles } from "../app/data.js";
 import {
   activeListings,
+  listingSkills,
   watchIndiaDate,
   allCategories,
+  categoryHint,
   searchListings,
   filters,
   sortListings,
   sections,
   lastDay,
+  deadlineLabel,
   monthlyRate,
   reviewLabel,
   requestFeeds,
@@ -82,6 +85,21 @@ test("monthly rankings ignore the top of a range and separate rates with other u
     [["enc", "auto", "lim"], ["vision"], ["reels"], ["cube"]],
   );
   assert.equal(monthlyRate(r("vision")), 0);
+  assert.equal(monthlyRate(r("lim")), 2000);
+  assert.ok(r("lim").high > r("enc").pay);
+  assert.deepEqual(
+    sections(a, "Monthly pay").map((g) => g.label),
+    [
+      "Monthly pay",
+      "Hourly pay",
+      "Project budgets",
+      "Pay varies or isn’t listed",
+    ],
+  );
+  const sorted = sortListings(roles, "Monthly pay");
+  const monthly = sorted.filter((x) => monthlyRate(x) > 0);
+  assert.deepEqual(sorted.slice(0, monthly.length), monthly);
+  assert.ok(monthly.every((x, i) => !i || x.pay <= monthly[i - 1].pay));
 });
 test("last day means the last inclusive IST day for a known deadline, never an editorial removal", () => {
   const zen = roles.find((r) => r.id === "zen");
@@ -92,7 +110,7 @@ test("last day means the last inclusive IST day for a known deadline, never an e
   assert.equal(reviewLabel(roles[0]), "Reviewed 22 Dec 2026");
   assert.equal(
     reviewLabel({ live: true, fetchedAt: "2026-12-23" }),
-    "Fetched 23 Dec 2026",
+    "Last fetched 23 Dec 2026",
   );
   assert.equal(reviewLabel({ custom: true }), "Added by you");
 });
@@ -106,7 +124,7 @@ test("hung request and response with no data both fall back to curated listings"
   assert.doesNotMatch(feedStatus({ boards: null }), /Checking/);
   assert.match(
     feedStatus({ boards: 2, sources: [{ name: "Paytm", ok: false }] }),
-    /Paytm unavailable/,
+    /refresh openings from Paytm/,
   );
 });
 
@@ -115,6 +133,15 @@ test("a new Pune software search leaves Government and finds Software & AI Inter
   const government = { ...filters, kind: "Government" };
   const limited = searchListings(pune, "Pune", government, "software");
   assert.equal(limited.matches.length, 0);
+  assert.equal(categoryHint({ matches: [], allCount: 0 }), "");
+  assert.equal(
+    categoryHint({ matches: [], allCount: 1 }),
+    "Show 1 match in all categories",
+  );
+  assert.equal(
+    categoryHint({ matches: [], allCount: 2 }),
+    "Show 2 matches in all categories",
+  );
   const expanded = searchListings(
     pune,
     "Pune",
@@ -123,6 +150,7 @@ test("a new Pune software search leaves Government and finds Software & AI Inter
   );
   assert.ok(expanded.matches.some((r) => r.title === "Software & AI Intern"));
   assert.equal(limited.allCount, expanded.matches.length);
+  assert.equal(categoryHint(expanded), "");
   assert.equal(government.kind, "Government");
 });
 
@@ -172,4 +200,35 @@ test("a genuine miss has no alternatives and a selected tab still narrows result
     tab.matches.length > 0 && tab.matches.every((r) => r.type === "Government"),
   );
   assert.equal(tab.allCount, roles.length);
+});
+test("cards and details show the inclusive day, including on deadline day", () => {
+  const role = roles.find((r) => r.id === "vort");
+  assert.equal(
+    deadlineLabel(role, lastDay(role)),
+    "Apply by 7 Jan 2027, 11:59 pm IST",
+  );
+  assert.equal(deadlineLabel(role, role.until), "Closed · 7 Jan 2027");
+  for (const r of roles.filter((r) => !lastDay(r))) {
+    assert.equal(deadlineLabel(r, indiaDate()), "");
+  }
+});
+test("skills are unique, alphabetical and each opens matching work", () => {
+  const candidates = roles.filter((r) => nearby(r, "Pune"));
+  const skills = listingSkills(candidates);
+  assert.ok(skills.length);
+  assert.deepEqual(
+    skills,
+    [...new Set(skills)].sort((a, b) => a.localeCompare(b, "en-IN")),
+  );
+  assert.deepEqual(
+    listingSkills(roles.filter((r) => r.type === "Government")),
+    [],
+  );
+  for (const skill of skills) {
+    const { matches } = searchListings(candidates, "Pune", filters, skill);
+    assert.ok(
+      matches.some((r) => r.skills.includes(skill)),
+      skill,
+    );
+  }
 });

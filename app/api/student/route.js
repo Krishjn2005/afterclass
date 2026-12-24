@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies } from "next/headers.js";
 import { get, put, del } from "@vercel/blob";
 import {
   generateAuthenticationOptions,
@@ -6,7 +6,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { googleIdentity } from "../../google-identity.js";
 export const dynamic = "force-dynamic";
@@ -42,6 +42,7 @@ async function verify(name, origin) {
         issuer: name,
         audience: origin,
         algorithms: ["HS256"],
+        requiredClaims: ["iat", "exp"],
       })
     ).payload;
   } catch {
@@ -64,18 +65,40 @@ const write = (path, data, opts = {}) =>
 const same = (req) =>
   req.headers.get("origin") === new URL(req.url).origin &&
   req.headers.get("x-afterclass") === "student";
-const stateKey = (id) => "profiles/" + id + ".json";
+// Profile paths only accept identities issued by the two sign-in flows.
+function profileSession(session) {
+  if (
+    !session ||
+    typeof session.sub !== "string" ||
+    !/^(?:google-[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.test(
+      session.sub,
+    )
+  )
+    return null;
+  // Bind a tab's pending saves to the login it originally read. Cookies can
+  // change when another tab signs in as a different student.
+  return {
+    path: "profiles/" + session.sub + ".json",
+    syncKey: createHmac("sha256", key())
+      .update(
+        JSON.stringify(["profile", session.aud, session.sub, session.iat]),
+      )
+      .digest("base64url"),
+  };
+}
 export async function GET(req) {
   const session = await verify(auth, new URL(req.url).origin);
-  if (!session)
+  const profile = profileSession(session);
+  if (!profile)
     return send({
       passkey: enabled(),
       googleClientId: enabled()
         ? process.env.GOOGLE_CLIENT_ID?.trim()
         : undefined,
     });
-  const state = (await read(stateKey(session.sub)))?.data || null;
+  const state = (await read(profile.path))?.data || null;
   return send({
+    syncKey: profile.syncKey,
     name: state?.profile?.name || session.givenName || "Student",
     provider: session.provider || "Passkey",
     state,
@@ -85,7 +108,10 @@ export async function GET(req) {
 export async function PUT(req) {
   if (!same(req)) return send({}, 403);
   const session = await verify(auth, new URL(req.url).origin);
-  if (!session) return send({}, 401);
+  const profile = profileSession(session);
+  if (!profile) return send({}, 401);
+  if (req.headers.get("x-afterclass-sync") !== profile.syncKey)
+    return send({}, 409);
   const body = await req.text();
   if (body.length > 200000) return send({}, 413);
   let data;
@@ -95,7 +121,7 @@ export async function PUT(req) {
     return send({}, 400);
   }
   if (data === null) {
-    await del(stateKey(session.sub));
+    await del(profile.path);
     return send({ ok: true });
   }
   if (
@@ -105,7 +131,7 @@ export async function PUT(req) {
     typeof data.stages !== "object"
   )
     return send({}, 400);
-  await write(stateKey(session.sub), data, { allowOverwrite: true });
+  await write(profile.path, data, { allowOverwrite: true });
   return send({ ok: true });
 }
 export async function POST(req) {

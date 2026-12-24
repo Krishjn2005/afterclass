@@ -1,4 +1,5 @@
 "use client";
+import { lastDay, deadlineLabel } from "./listings";
 import { useState, useRef } from "react";
 import {
   Clock3,
@@ -18,7 +19,6 @@ import {
   Plus,
 } from "lucide-react";
 import {
-  parsePost,
   cleanLink,
   jobFromPost,
   hoursText,
@@ -34,8 +34,6 @@ import {
 } from "./student-tools";
 import { types, indiaDate } from "./data";
 
-const example =
-  "Frontend Intern at Example Studio\nRemote, Pune · 12–15 hours per week\nStipend: ₹8,000–10,000/month\nBuild pages using React, TypeScript and CSS. Submit a portfolio link. Registration fee: ₹500.";
 const cash = (n) =>
   (n < 0 ? "−" : "") + "₹" + Math.round(Math.abs(n)).toLocaleString("en-IN");
 function Back({ go, text = "Back to role" }) {
@@ -78,7 +76,6 @@ export function Caution({ job }) {
 }
 
 export function PostCheck({ profile, initial, submit, ready, back }) {
-  const [text, setText] = useState("");
   const [form, update] = useState(() =>
     initial
       ? {
@@ -96,14 +93,6 @@ export function PostCheck({ profile, initial, submit, ready, back }) {
   );
   const [problem, warn] = useState("");
   const [skill, setSkill] = useState("");
-  const start = useRef(null);
-  function top() {
-    requestAnimationFrame(() => {
-      const dialog = start.current?.closest("dialog");
-      if (dialog) dialog.scrollTop = 0;
-      start.current?.focus({ preventScroll: true });
-    });
-  }
   function patch(changes) {
     warn("");
     update({ ...form, ...changes });
@@ -124,91 +113,6 @@ export function PostCheck({ profile, initial, submit, ready, back }) {
       patch({ skills: [...form.skills, word] });
     setSkill("");
   }
-  if (!form)
-    return (
-      <form
-        className="post-check"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (
-            text
-              .trim()
-              .replace(/https?:\/\/\S+/gi, "")
-              .trim().length < 12
-          ) {
-            warn("Paste the job description here. A link alone won’t work.");
-            return;
-          }
-          warn("");
-          update(parsePost(text));
-          top();
-        }}
-      >
-        <div className="sheet-hero">
-          <ShieldAlert size={24} />
-          <h2 ref={start} tabIndex={-1}>
-            Any red flags?
-          </h2>
-          <p>
-            Paste a job description to flag fees, deposits or requests for an
-            OTP or PIN. You’ll also see pay, hours and skills. This keyword
-            check can miss scams and can’t verify an employer.
-          </p>
-        </div>
-        <div className="tool-line">
-          <label htmlFor="raw-post">Job description</label>
-          {!text && (
-            <button
-              type="button"
-              className="text"
-              onClick={() => {
-                warn("");
-                setText(example);
-              }}
-            >
-              Try a fee example
-            </button>
-          )}
-          {!!text && (
-            <button
-              type="button"
-              className="text"
-              onClick={() => {
-                warn("");
-                setText("");
-              }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-        <textarea
-          id="raw-post"
-          rows={7}
-          maxLength={12000}
-          placeholder="Paste the text of the job post here…"
-          value={text}
-          onChange={(e) => {
-            warn("");
-            setText(e.target.value);
-          }}
-          required
-          autoComplete="off"
-        />
-        <p className="small">
-          Checked in this browser. Only the details you review and save go to
-          your shortlist.
-        </p>
-        {problem && (
-          <p className="warning" role="alert">
-            {problem}
-          </p>
-        )}
-        <button className="primary full">
-          Check this post <ArrowRight size={17} />
-        </button>
-      </form>
-    );
   const matched = form.skills.filter((s) =>
     profile?.skills?.some((x) => x.toLowerCase() === s.toLowerCase()),
   );
@@ -241,26 +145,8 @@ export function PostCheck({ profile, initial, submit, ready, back }) {
         submit(jobFromPost(form, initial?.id || "my-" + crypto.randomUUID()));
       }}
     >
-      <Back
-        go={() => {
-          if (initial) back();
-          else {
-            update(null);
-            warn("");
-            setSkill("");
-            top();
-          }
-        }}
-        text={initial ? "Back to role" : "Edit pasted text"}
-      />
-      <h2 ref={start} tabIndex={-1}>
-        {initial ? "Update your listing" : "Review the details"}
-      </h2>
-      <p className="small">
-        {form.fees || form.codes
-          ? "Check the warning against the original post. Afterclass can’t verify this employer."
-          : "No warning triggered for fees, deposits, OTPs or PINs. This doesn’t guarantee the offer is safe. Verify the employer independently."}
-      </p>
+      <Back go={back} />
+      <h2>Update your listing</h2>
       <Caution job={form} />
       <div className="post-summary">
         <div>
@@ -616,11 +502,9 @@ export function ReminderForm({
   const [editing, edit] = useState(!value);
   const [problem, warn] = useState("");
   const today = indiaDate();
+  const deadline = lastDay(role);
   const late =
-    role.via === "Unstop" &&
-    role.until &&
-    form.kind === "Apply" &&
-    form.at.slice(0, 10) >= role.until;
+    deadline && form.kind === "Apply" && form.at.slice(0, 10) > deadline;
   const expired = value && value.at <= clockIST();
   const event = value && calendarEvent(role, value);
   function download() {
@@ -768,8 +652,7 @@ export function ReminderForm({
           </label>
           {late && (
             <p className="warning">
-              Applications close before this date. Choose{" "}
-              {dayAfter(role.until, -1)} or earlier.
+              {deadlineLabel(role, today)}. Choose an earlier reminder.
             </p>
           )}
           <p className="small">
@@ -795,15 +678,19 @@ export function ReminderForm({
   );
 }
 
-export function Earnings({ role, profile, back }) {
+export function Earnings({ role: listing, profile, back }) {
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState("month");
+  const role = listing || { pay: Number(amount), unit };
   const project = role.unit === "project";
-  const [hours, h] = useState(String(defaultHours(role))),
+  const [hours, h] = useState(listing ? String(defaultHours(listing)) : ""),
     [extra, add] = useState(""),
     [fees, fee] = useState(""),
     [cost, travel] = useState("");
   const period = project ? "project" : "week";
   const calc = earnings(role, +hours, +extra, +fees, +cost);
   const invalid =
+    !(role.pay > 0) ||
     !Number.isFinite(calc.total) ||
     !Number.isFinite(calc.hourly) ||
     +hours <= 0 ||
@@ -815,12 +702,43 @@ export function Earnings({ role, profile, back }) {
   const cap = { "Under 10": 9, "10–20": 20, "20–30": 30 }[profile?.hours];
   return (
     <div className="worth">
-      <Back go={back} />
-      <RoleLabel role={role} />
-      <p>
-        Starting with {cash(role.pay)} per {role.unit}. Adjust the example to
-        match your actual schedule.
-      </p>
+      {!listing ? (
+        <>
+          <h2>Take-home calculator</h2>
+          <p>
+            Enter the offer and the time it takes, including any unpaid work.
+          </p>
+          <div className="pair">
+            <label>
+              Offered pay (₹)
+              <input
+                type="number"
+                min="0"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </label>
+            <label>
+              Pay period
+              <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+                <option value="month">Monthly</option>
+                <option value="hour">Hourly</option>
+                <option value="project">Per project</option>
+              </select>
+            </label>
+          </div>
+        </>
+      ) : (
+        <>
+          <Back go={back} />
+          <RoleLabel role={role} />
+          <p>
+            Starting with {cash(role.pay)} per {role.unit}. Adjust the example
+            to match your actual schedule.
+          </p>
+        </>
+      )}
       <div className="pair">
         <label>
           Work hrs / {period}
@@ -870,7 +788,11 @@ export function Earnings({ role, profile, back }) {
           />
         </label>
       </div>
-      {invalid ? (
+      {!listing && (!amount || !hours) ? (
+        <p className="small">
+          Enter pay and work hours to see your hourly rate.
+        </p>
+      ) : invalid ? (
         <p className="warning">
           Use positive work hours, non-negative expenses and a fee between 0%
           and 100%. Check the total hours.

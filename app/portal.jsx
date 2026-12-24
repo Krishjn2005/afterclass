@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Compass,
   BookOpen,
@@ -30,6 +30,7 @@ import {
   Fingerprint,
   FolderOpen,
   ShieldAlert,
+  Calculator,
   CalendarPlus,
   Bell,
   MessageSquareText,
@@ -51,20 +52,27 @@ import {
 import { passkey } from "./account";
 import {
   activeListings,
+  listingSkills,
   canList,
   nextChecks,
   watchIndiaDate,
   feedStatus,
   requestFeeds,
   reviewLabel,
+  sourceLabel,
   lastDay,
-  shortDate,
+  deadlineLabel,
   filters,
   allCategories,
+  categoryHint,
   searchListings,
   sortListings,
   sections,
 } from "./listings";
+import { mergeFeeds, timeoutFor } from "./feed-groups";
+import { Checker } from "./checker";
+import { reportLink } from "./reports";
+import EmployerForm from "./employer-form";
 import GoogleButton from "./google-button";
 import {
   PostCheck,
@@ -74,9 +82,10 @@ import {
   Earnings,
 } from "./student-actions";
 import { clockIST, readable, scheduleNote, cleanLink } from "./student-tools";
+const calculatorTitle = "What will you really earn per hour?";
 const checkTitle = "Check a job post for red flags";
 const nav = [
-  ["Explore", Compass],
+  ["Find work", Compass],
   ["Skill radar", TrendingUp],
   ["Learn", BookOpen],
   ["Govt schemes", Landmark],
@@ -115,9 +124,15 @@ const toggle = (list, v) =>
   list.includes(v) ? list.filter((a) => a !== v) : [...list, v];
 const money = (v) => "₹" + Math.round(v).toLocaleString("en-IN");
 const stageNames = ["Saved", "Applied", "Interview", "Offer", "Closed"];
-function Link({ url, children, cls }) {
+function Link({ url, children, cls, onClick }) {
   return /^https:\/\//.test(url) ? (
-    <a href={url} className={cls} rel="noopener noreferrer" target="_blank">
+    <a
+      href={url}
+      onClick={onClick}
+      className={cls}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
       {children}
     </a>
   ) : null;
@@ -253,13 +268,86 @@ function Dialog({ name, close, children }) {
     </dialog>
   );
 }
-export default function Portal({ initial, initialChecks = {} }) {
+function useFeed(group) {
+  const [feed, load] = useState({ jobs: [], boards: null });
+  useEffect(() => {
+    const controller = new AbortController();
+    let id,
+      refreshing = false,
+      nextAt = 0;
+    async function refresh() {
+      if (refreshing || Date.now() < nextAt || controller.signal.aborted)
+        return;
+      refreshing = true;
+      const next = await requestFeeds(
+        controller.signal,
+        timeoutFor(group) + 3500,
+        group,
+      );
+      refreshing = false;
+      if (controller.signal.aborted) return;
+      load((previous) =>
+        next.boards === 0 && !next.jobs.length && !next.sources?.length
+          ? { ...next, jobs: previous.jobs }
+          : next,
+      );
+      const delay = Number.isFinite(next.nextRefreshAt)
+        ? Math.min(21600000, Math.max(60000, next.nextRefreshAt - Date.now()))
+        : 600000;
+      nextAt = Date.now() + delay;
+      clearTimeout(id);
+      id = setTimeout(refresh, delay);
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", refresh);
+      clearTimeout(id);
+    };
+  }, [group]);
+  return feed;
+}
+
+export default function Portal({
+  initial,
+  initialChecks = {},
+  acceptRoles = false,
+  reportAddress = "",
+  analytics = false,
+}) {
   const [checks, setChecks] = useState(initialChecks);
 
+  const report = reportLink(reportAddress);
+  const [approved, setApproved] = useState([]);
+  useEffect(() => {
+    if (!acceptRoles) return;
+    const controller = new AbortController();
+    async function reload() {
+      try {
+        const res = await fetch("/api/submissions", {
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(5500),
+          ]),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.jobs)) setApproved(data.jobs);
+        }
+      } catch {}
+    }
+    reload();
+    window.addEventListener("focus", reload);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", reload);
+    };
+  }, [acceptRoles]);
   const [compact, setCompact] = useState(false);
   const [page, setPage] = useState(0),
     [modal, open] = useState(""),
-    [city, setCity] = useState("Pune"),
+    [city, setCity] = useState("All India"),
     [date, setDate] = useState(initial),
     [role, pick] = useState(roles[0]),
     [path, choose] = useState(paths.web);
@@ -274,12 +362,14 @@ export default function Portal({ initial, initialChecks = {} }) {
     [d, set] = useState(filters),
     [term, type] = useState(""),
     [q, query] = useState(""),
-    [order, sort] = useState("Recommended"),
+    [order, sort] = useState("Newest first"),
     [limit, show] = useState(6),
     [stage, select] = useState("All"),
     [courses, find] = useState(""),
     [custom, enter] = useState("");
-  const [feeds, load] = useState({ jobs: [], boards: null }),
+  const general = useFeed("general"),
+    lever = useFeed("lever");
+  const feeds = useMemo(() => mergeFeeds(general, lever), [general, lever]),
     [now, setNow] = useState(initial + "T00:00");
   const queue = useRef(Promise.resolve()),
     timer = useRef(),
@@ -292,6 +382,18 @@ export default function Portal({ initial, initialChecks = {} }) {
     timer.current = setTimeout(() => tell(""), 2900);
   }
   useEffect(() => watchIndiaDate(setDate), []);
+  useEffect(() => {
+    const changed = (event) => {
+      if (event.key === "afterclass-auth-change" || event.persisted)
+        location.reload();
+    };
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", changed);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", changed);
+    };
+  }, []);
   useEffect(() => {
     const projects = roles.filter(
       (r) => r.projectId && (!r.until || date < r.until),
@@ -360,17 +462,6 @@ export default function Portal({ initial, initialChecks = {} }) {
       init(true);
     }
     start();
-    const controller = new AbortController();
-    async function refresh() {
-      setDate(indiaDate());
-      load((previous) =>
-        previous.boards === null ? { ...previous, boards: -1 } : previous,
-      );
-      const next = await requestFeeds(controller.signal);
-      if (alive) load(next);
-    }
-    refresh();
-    const id = setInterval(refresh, 1800000);
     const tick = () => {
       setNow(clockIST());
       setDate(indiaDate());
@@ -384,8 +475,6 @@ export default function Portal({ initial, initialChecks = {} }) {
     media.addEventListener("change", mobilePrompt);
     return () => {
       alive = false;
-      controller.abort();
-      clearInterval(id);
       clearInterval(clock);
       window.removeEventListener("focus", tick);
       media.removeEventListener("change", mobilePrompt);
@@ -401,10 +490,15 @@ export default function Portal({ initial, initialChecks = {} }) {
             method: "PUT",
             headers: {
               "X-Afterclass": "student",
+              "X-Afterclass-Sync": account.syncKey,
               "Content-Type": "application/json",
             },
             body: JSON.stringify(erase ? null : s),
           });
+          if (r.status === 409 || r.status === 401) {
+            location.reload();
+            return;
+          }
           if (!r.ok) throw Error();
           fail("");
         })
@@ -449,7 +543,7 @@ export default function Portal({ initial, initialChecks = {} }) {
     filter(filters);
     type("");
     query("");
-    sort("Recommended");
+    sort("Newest first");
     select("All");
     find("");
   }
@@ -546,12 +640,18 @@ export default function Portal({ initial, initialChecks = {} }) {
       <ArrowRight size={16} />
     </button>
   );
-  const active = activeListings(roles, feeds.jobs, date, checks);
+  const feedWarning = feedStatus(feeds);
+  const visible = activeListings(roles, feeds.jobs, date, checks);
+  const urls = new Set(visible.map((r) => r.url));
+  const active = [
+    ...visible,
+    ...approved.filter((r) => !urls.has(r.url) && available(r)),
+  ];
   const candidates = active.filter((r) => nearby(r, city));
 
   const { matches: scoped, allCount } = searchListings(candidates, city, f, q);
   const matches = sortListings(scoped, order, data.profile);
-  const canExpand = page === 0 && matches.length === 0 && allCount > 0;
+  const canExpand = page === 0 && categoryHint({ matches, allCount });
   const list =
     page === 4
       ? data.saved
@@ -584,14 +684,7 @@ export default function Portal({ initial, initialChecks = {} }) {
   const boardFocus = boardTerms(q, f.kind, f.field);
   const learned = (p) =>
     p.tasks.filter((t, i) => data.steps.includes(p.id + i)).length;
-  const skillCounts = {};
-  for (const r of candidates)
-    if (!r.live && r.type !== "Government")
-      for (const skill of r.skills)
-        skillCounts[skill] = (skillCounts[skill] || 0) + 1;
-  const stats = Object.entries(skillCounts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8);
+  const skills = page === 1 ? listingSkills(candidates) : [];
   function steps(p) {
     return (
       <div className="steps">
@@ -619,7 +712,7 @@ export default function Portal({ initial, initialChecks = {} }) {
     );
   }
   function head(r, detail = false) {
-    const deadline = lastDay(r);
+    const deadline = deadlineLabel(r, date);
 
     return (
       <>
@@ -668,6 +761,7 @@ export default function Portal({ initial, initialChecks = {} }) {
                 : "Personal post"
               : r.via}
           </span>
+          {sourceLabel(r) && <span>{sourceLabel(r)}</span>}
           <span>{reviewLabel(r)}</span>
         </div>
         {r.projectId && (
@@ -682,12 +776,7 @@ export default function Portal({ initial, initialChecks = {} }) {
         {deadline && (
           <span className="last-day">
             <CalendarDays size={14} />
-            {deadline < date
-              ? "Closed"
-              : deadline === date
-                ? "Last day today"
-                : "Last day"}
-            {deadline === date ? "" : " · " + shortDate(deadline)}
+            {deadline}
           </span>
         )}
       </>
@@ -839,7 +928,16 @@ export default function Portal({ initial, initialChecks = {} }) {
                 </form>
               </div>
             </section>
-            <div className="mobile-check">{checkButton}</div>
+            <div className="mobile-check home-tools">
+              {checkButton}
+              <button
+                className="text calc-link"
+                onClick={() => open(calculatorTitle)}
+              >
+                <Calculator size={18} />
+                {calculatorTitle}
+              </button>
+            </div>
             <div className="filterbar">
               <div className="pills">
                 {kinds.map(([title, I], i) => {
@@ -860,7 +958,6 @@ export default function Portal({ initial, initialChecks = {} }) {
                 })}
               </div>
               <div className="filter-actions">
-                {checkButton}
                 <button
                   aria-label="Filters"
                   className="secondary filters"
@@ -877,14 +974,14 @@ export default function Portal({ initial, initialChecks = {} }) {
             </div>
           </>
         ) : (
-          <section className="sub">
+          <section className={page === 4 ? "sub" : "sub compact"}>
             <div>
-              <strong>{nav[page][0]}</strong>
+              {page === 4 && <strong>{nav[page][0]}</strong>}
               <h1>
                 {
                   [
                     "",
-                    "Which skills are in demand?",
+                    "Find work by skill.",
                     "Build a skill, step by step.",
                     "Explore government schemes.",
                     "Your shortlist.",
@@ -895,7 +992,7 @@ export default function Portal({ initial, initialChecks = {} }) {
                 {
                   [
                     "",
-                    "Compare the skills in student listings with freelance demand.",
+                    "Choose a skill from curated roles near you and remote opportunities.",
                     "Learn for free and create work you can show.",
                     "Check benefits, eligibility and application windows on official portals.",
                     due
@@ -957,7 +1054,7 @@ export default function Portal({ initial, initialChecks = {} }) {
                       ? "Results for “" + q + "”"
                       : count || f.kind !== "All"
                         ? "Matching opportunities"
-                        : data.profile
+                        : data.profile && order === "Recommended"
                           ? "Picked for you"
                           : "Explore opportunities"}
               </h2>
@@ -967,7 +1064,12 @@ export default function Portal({ initial, initialChecks = {} }) {
                   <Select
                     label="Sort results"
                     value={order}
-                    items={["Recommended", "Monthly pay", "Closing soon"]}
+                    items={[
+                      "Newest first",
+                      "Recommended",
+                      "Monthly pay",
+                      "Closing soon",
+                    ]}
                     change={sort}
                   />
                 </div>
@@ -996,7 +1098,7 @@ export default function Portal({ initial, initialChecks = {} }) {
 
             {page === 0 && (
               <div className="source-line">
-                <span role="status">{feedStatus(feeds)}</span>
+                {feedWarning && <span role="status">{feedWarning}</span>}
                 <button className="text" onClick={() => open("Sources")}>
                   How listings work
                 </button>
@@ -1004,8 +1106,9 @@ export default function Portal({ initial, initialChecks = {} }) {
             )}
             {page === 0 && order === "Monthly pay" && list.length > 0 && (
               <p className="sort-note">
-                Monthly amounts are ranked by starting pay. Hourly rates and
-                project budgets appear separately.
+                Monthly amounts are ranked by starting pay. Hourly rates,
+                project budgets and roles without a stated rate appear
+                separately below.
               </p>
             )}
             {groupsToShow.map((group) => (
@@ -1079,8 +1182,7 @@ export default function Portal({ initial, initialChecks = {} }) {
                     }}
                     onClick={() => search(q)}
                   >
-                    Show {allCount} {allCount === 1 ? "match" : "matches"} in
-                    all categories
+                    {canExpand}
                   </button>
                 ) : (
                   <>
@@ -1184,24 +1286,18 @@ export default function Portal({ initial, initialChecks = {} }) {
         {page === 1 && (
           <>
             <section className="box">
-              <h2>Skills in this selection</h2>
-              <p>
-                How many curated roles include each skill for your location,
-                including remote work. This is a small sample. Select a skill to
-                find opportunities.
-              </p>
-              <div className="bars">
-                {stats.map(([s, n]) => (
-                  <button key={s} onClick={() => search(s, true)}>
-                    <span>{s}</span>
-                    <span className="track">
-                      <b style={{ width: (n * 100) / stats[0][1] + "%" }} />
-                    </span>
-                    {n}
-                  </button>
-                ))}
-              </div>
-              {!stats.length && <p>No current sample for this location.</p>}
+              <h2>Skills in current listings</h2>
+              {skills.length ? (
+                <div className="choices skill-tags">
+                  {skills.map((skill) => (
+                    <button key={skill} onClick={() => search(skill, true)}>
+                      {skill}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p>No current sample for this location.</p>
+              )}
             </section>
             <h2>Top freelance skills by category</h2>
             <p className="intro">
@@ -1233,6 +1329,14 @@ export default function Portal({ initial, initialChecks = {} }) {
       </main>
       <footer className="wrap">
         <span>Afterclass · Made for students in India</span>
+        {acceptRoles && (
+          <button onClick={() => open("Post a role")}>Post a role</button>
+        )}
+        {report && (
+          <a className="text" href={report}>
+            Report a problem
+          </a>
+        )}
         {["Job boards", "Sources", "Privacy & safety"].map((t) => (
           <button key={t} onClick={() => open(t)}>
             {t}
@@ -1246,6 +1350,7 @@ export default function Portal({ initial, initialChecks = {} }) {
       )}
       {modal && (
         <Dialog name={modal} key={modal} close={() => open("")}>
+          {modal === "Post a role" && acceptRoles && <EmployerForm />}
           {modal === "Opportunity details" && (
             <>
               {head(role, true)}
@@ -1306,24 +1411,22 @@ export default function Portal({ initial, initialChecks = {} }) {
                 </p>
               )}
               {!role.custom && <p>{role.body}</p>}
-              {available(role) && lastDay(role) && (
-                <p className="small">
-                  Applications close at midnight IST as {shortDate(role.until)}{" "}
-                  begins.
-                </p>
+              {role.needs.length > 0 && (
+                <>
+                  <h3>
+                    {role.type === "Government"
+                      ? "Eligibility & next steps"
+                      : role.live || role.custom
+                        ? "What to check"
+                        : "What you’ll need"}
+                  </h3>
+                  <ul>
+                    {role.needs.map((n) => (
+                      <li key={n}>{n}</li>
+                    ))}
+                  </ul>
+                </>
               )}
-              <h3>
-                {role.type === "Government"
-                  ? "Eligibility & next steps"
-                  : role.live || role.custom
-                    ? "What to check"
-                    : "What you’ll need"}
-              </h3>
-              <ul>
-                {role.needs.map((n) => (
-                  <li key={n}>{n}</li>
-                ))}
-              </ul>
               {role.id === "pm" && (
                 <Boards
                   items={[
@@ -1417,11 +1520,20 @@ export default function Portal({ initial, initialChecks = {} }) {
                   ? cleanLink(role.url)
                     ? "Your link · " + new URL(role.url).hostname + ". "
                     : "No listing link saved. "
-                  : (role.live ? "Employer feed" : "Curated listing") +
+                  : (role.submitted
+                      ? "Submitted role"
+                      : role.live
+                        ? "Employer feed"
+                        : "Curated listing") +
                     (available(role) ? " · Apply on " : " · Source: ") +
                     role.via +
                     ". "}{" "}
-                Verify pay and dates before sharing documents.
+                Confirm pay and dates before sharing documents.{" "}
+                {report && (
+                  <a className="text" href={reportLink(reportAddress, role)}>
+                    Report listing
+                  </a>
+                )}
               </p>
               <div className="actions">
                 <button
@@ -1440,7 +1552,35 @@ export default function Portal({ initial, initialChecks = {} }) {
                     Add source link
                   </button>
                 ) : (
-                  <Link cls="primary" url={role.url}>
+                  <Link
+                    cls="primary"
+                    url={role.url}
+                    onClick={
+                      !analytics || role.custom
+                        ? undefined
+                        : () => {
+                            fetch("/api/view-on", {
+                              method: "POST",
+                              headers: {
+                                "X-Afterclass": "click",
+                                "Content-Type": "application/json",
+                              },
+                              credentials: "omit",
+                              referrerPolicy: "origin",
+                              keepalive: true,
+                              body: JSON.stringify({
+                                kind: role.submitted
+                                  ? "submission"
+                                  : role.live
+                                    ? "feed"
+                                    : role.type === "Government"
+                                      ? "scheme"
+                                      : "catalogue",
+                              }),
+                            }).catch(() => {});
+                          }
+                    }
+                  >
                     {role.custom
                       ? "Open listing"
                       : role.type === "Government"
@@ -1475,7 +1615,8 @@ export default function Portal({ initial, initialChecks = {} }) {
               </div>
             </>
           )}
-          {(modal === checkTitle || modal === "Edit saved post") && (
+          {modal === checkTitle && <Checker />}
+          {modal === "Edit saved post" && (
             <PostCheck
               profile={data.profile}
               ready={ready}
@@ -1504,6 +1645,7 @@ export default function Portal({ initial, initialChecks = {} }) {
               back={backToJob}
             />
           )}
+          {modal === calculatorTitle && <Earnings profile={data.profile} />}
           {modal === "Estimate take-home pay" && (
             <Earnings profile={data.profile} role={role} back={backToJob} />
           )}
@@ -1901,10 +2043,15 @@ export default function Portal({ initial, initialChecks = {} }) {
             <>
               <h2>Check before you apply</h2>
               <p>
-                Each card shows its own review date. The main selection was
-                reviewed on {checked}. “Last day” is the final application day
-                in India for a known deadline. Internal review dates are only
-                used to retire older posts. Employers can close listings sooner.
+                <strong>Reviewed</strong> is the review date recorded in our
+                hand-picked catalogue. The main selection is dated {checked}.
+                This date is not a verification of the employer or a safety
+                guarantee. Check the original listing before you apply.
+              </p>
+              <p>
+                “Apply by” shows a known application deadline in India. Internal
+                review dates only determine when older posts leave the
+                catalogue. Employers can close applications early.
               </p>
               <p>
                 We check curated Freelancer.in projects on page load and every
@@ -1913,25 +2060,17 @@ export default function Portal({ initial, initialChecks = {} }) {
                 the source.
               </p>
               <p>
-                Afterclass also checks public job boards from Paytm, Enterpret
-                and Razorpay on page load and every 30 minutes while open.
-                “Fetched” records when the board returned the listing. Skills on
-                those cards are suggested from the job title.
+                Public employer boards refresh on demand every six hours. If a
+                board is unavailable, its last successful results may remain
+                visible. “Last fetched” shows that retrieval time in India.
+                “Posted” and “Created” use the dates supplied by the employer’s
+                system. Listings without either date appear last under Newest
+                first. Skills on feed cards are suggestions based on the title.
               </p>
-              {feeds.sources?.length > 0 && (
-                <ul>
-                  {feeds.sources.map((s) => (
-                    <li key={s.name}>
-                      {s.name} ·{" "}
-                      {s.ok ? s.count + " matching roles" : "Feed unavailable"}
-                    </li>
-                  ))}
-                </ul>
-              )}
               <p>
                 LinkedIn, Internshala and other job boards open their own
                 searches. Afterclass is independent of these platforms and the
-                government. Pay is advertised, not guaranteed. You update
+                government. Confirm pay with the employer. You update
                 application status yourself.
               </p>
               <button className="secondary" onClick={() => open("Job boards")}>
@@ -1955,12 +2094,20 @@ export default function Portal({ initial, initialChecks = {} }) {
                 </p>
               )}
               <p>
-                Pasted descriptions and message drafts stay in your browser.
-                Opening Google Calendar sends the event details to Google.
-                External sites may receive your city and search terms when you
-                open their links. Afterclass does not send your profile to
-                employers or apply for you.
+                Employer submissions go to private storage for review. Only
+                approved roles appear publicly. Pasted descriptions, screenshots
+                and message drafts stay in your browser. A standalone link is
+                sent to our server for a one-time check. Opening Google Calendar
+                sends the event details to Google. External sites may receive
+                your city and search terms when you open their links. Afterclass
+                does not send your profile to employers or apply for you.
               </p>
+              {analytics && (
+                <p>
+                  We count page visits and clicks through to listings. These
+                  counts exclude your profile and the job link.
+                </p>
+              )}
               <p>
                 Never pay to interview or send one-time codes, banking PINs or
                 identity documents through unverified chats. Check the official
