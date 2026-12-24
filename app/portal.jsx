@@ -1983,11 +1983,15 @@ export default function Portal({
             <>
               <h2>Check before you apply</h2>
               <p>
-                Each card shows its own review date. The main selection was
-                reviewed on {checked}. “Apply by” shows the final application
-                day in India for a known deadline. Internal review dates are
-                only used to retire older posts. Employers can close listings
-                sooner.
+                <strong>Reviewed</strong> is the review date recorded in our
+                hand-picked catalogue. The main selection is dated {checked}.
+                This date is not a verification of the employer or a safety
+                guarantee. Check the original listing before you apply.
+              </p>
+              <p>
+                “Apply by” shows a known application deadline in India. Internal
+                review dates only determine when older posts leave the
+                catalogue. Employers can close applications early.
               </p>
               <p>
                 We check curated Freelancer.in projects on page load and every
@@ -2006,7 +2010,7 @@ export default function Portal({
               <p>
                 LinkedIn, Internshala and other job boards open their own
                 searches. Afterclass is independent of these platforms and the
-                government. Pay is advertised, not guaranteed. You update
+                government. Confirm pay with the employer. You update
                 application status yourself.
               </p>
               <button className="secondary" onClick={() => open("Job boards")}>
