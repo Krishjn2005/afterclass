@@ -58,7 +58,7 @@ import {
   requestFeeds,
   reviewLabel,
   lastDay,
-  shortDate,
+  deadlineLabel,
   filters,
   allCategories,
   categoryHint,
@@ -621,7 +621,7 @@ export default function Portal({ initial, initialChecks = {} }) {
     );
   }
   function head(r, detail = false) {
-    const deadline = lastDay(r);
+    const deadline = deadlineLabel(r, date);
 
     return (
       <>
@@ -684,12 +684,7 @@ export default function Portal({ initial, initialChecks = {} }) {
         {deadline && (
           <span className="last-day">
             <CalendarDays size={14} />
-            {deadline < date
-              ? "Closed"
-              : deadline === date
-                ? "Last day today"
-                : "Last day"}
-            {deadline === date ? "" : " · " + shortDate(deadline)}
+            {deadline}
           </span>
         )}
       </>
@@ -1307,12 +1302,6 @@ export default function Portal({ initial, initialChecks = {} }) {
                 </p>
               )}
               {!role.custom && <p>{role.body}</p>}
-              {available(role) && lastDay(role) && (
-                <p className="small">
-                  Applications close at midnight IST as {shortDate(role.until)}{" "}
-                  begins.
-                </p>
-              )}
               <h3>
                 {role.type === "Government"
                   ? "Eligibility & next steps"
@@ -1904,9 +1893,10 @@ export default function Portal({ initial, initialChecks = {} }) {
               <h2>Check before you apply</h2>
               <p>
                 Each card shows its own review date. The main selection was
-                reviewed on {checked}. “Last day” is the final application day
-                in India for a known deadline. Internal review dates are only
-                used to retire older posts. Employers can close listings sooner.
+                reviewed on {checked}. “Apply by” shows the final application
+                day in India for a known deadline. Internal review dates are
+                only used to retire older posts. Employers can close listings
+                sooner.
               </p>
               <p>
                 We check curated Freelancer.in projects on page load and every

@@ -101,6 +101,13 @@ export const shortDate = (d) =>
     year: "numeric",
     timeZone: "UTC",
   });
+export function deadlineLabel(r, date) {
+  const day = lastDay(r);
+  if (!day) return "";
+  return day < date
+    ? "Closed · " + shortDate(day)
+    : "Apply by " + shortDate(day) + ", 11:59 pm IST";
+}
 export function reviewLabel(r) {
   if (r.custom) return "Added by you";
   if (r.live)

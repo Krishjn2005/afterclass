@@ -1,4 +1,5 @@
 "use client";
+import { lastDay, deadlineLabel } from "./listings";
 import { useState, useRef } from "react";
 import {
   Clock3,
@@ -501,11 +502,9 @@ export function ReminderForm({
   const [editing, edit] = useState(!value);
   const [problem, warn] = useState("");
   const today = indiaDate();
+  const deadline = lastDay(role);
   const late =
-    role.via === "Unstop" &&
-    role.until &&
-    form.kind === "Apply" &&
-    form.at.slice(0, 10) >= role.until;
+    deadline && form.kind === "Apply" && form.at.slice(0, 10) > deadline;
   const expired = value && value.at <= clockIST();
   const event = value && calendarEvent(role, value);
   function download() {
@@ -653,8 +652,7 @@ export function ReminderForm({
           </label>
           {late && (
             <p className="warning">
-              Applications close before this date. Choose{" "}
-              {dayAfter(role.until, -1)} or earlier.
+              {deadlineLabel(role, today)}. Choose an earlier reminder.
             </p>
           )}
           <p className="small">

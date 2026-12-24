@@ -2224,6 +2224,9 @@ article .pay {
   padding-right: 8px;
 }
 .last-day {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  line-height: 1.45;
   gap: 5px;
   width: fit-content;
   color: #8d4814;

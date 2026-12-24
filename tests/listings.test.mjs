@@ -11,6 +11,7 @@ import {
   sortListings,
   sections,
   lastDay,
+  deadlineLabel,
   monthlyRate,
   reviewLabel,
   requestFeeds,
@@ -183,4 +184,15 @@ test("a genuine miss has no alternatives and a selected tab still narrows result
     tab.matches.length > 0 && tab.matches.every((r) => r.type === "Government"),
   );
   assert.equal(tab.allCount, roles.length);
+});
+test("cards and details show the inclusive day, including on deadline day", () => {
+  const role = roles.find((r) => r.id === "vort");
+  assert.equal(
+    deadlineLabel(role, lastDay(role)),
+    "Apply by 7 Jan 2027, 11:59 pm IST",
+  );
+  assert.equal(deadlineLabel(role, role.until), "Closed · 7 Jan 2027");
+  for (const r of roles.filter((r) => !lastDay(r))) {
+    assert.equal(deadlineLabel(r, indiaDate()), "");
+  }
 });
