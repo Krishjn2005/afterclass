@@ -9,6 +9,7 @@ export default async function Home() {
   const checks = await projectChecks();
   return (
     <Portal
+      analytics={process.env.ANALYTICS_ENABLED === "true"}
       reportAddress={reportAddress}
       acceptRoles={submissionsEnabled()}
       initial={indiaDate()}

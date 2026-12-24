@@ -120,9 +120,15 @@ const toggle = (list, v) =>
   list.includes(v) ? list.filter((a) => a !== v) : [...list, v];
 const money = (v) => "₹" + Math.round(v).toLocaleString("en-IN");
 const stageNames = ["Saved", "Applied", "Interview", "Offer", "Closed"];
-function Link({ url, children, cls }) {
+function Link({ url, children, cls, onClick }) {
   return /^https:\/\//.test(url) ? (
-    <a href={url} className={cls} rel="noopener noreferrer" target="_blank">
+    <a
+      href={url}
+      onClick={onClick}
+      className={cls}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
       {children}
     </a>
   ) : null;
@@ -263,6 +269,7 @@ export default function Portal({
   initialChecks = {},
   acceptRoles = false,
   reportAddress = "",
+  analytics = false,
 }) {
   const [checks, setChecks] = useState(initialChecks);
 
@@ -1534,7 +1541,35 @@ export default function Portal({
                     Add source link
                   </button>
                 ) : (
-                  <Link cls="primary" url={role.url}>
+                  <Link
+                    cls="primary"
+                    url={role.url}
+                    onClick={
+                      !analytics || role.custom
+                        ? undefined
+                        : () => {
+                            fetch("/api/view-on", {
+                              method: "POST",
+                              headers: {
+                                "X-Afterclass": "click",
+                                "Content-Type": "application/json",
+                              },
+                              credentials: "omit",
+                              referrerPolicy: "origin",
+                              keepalive: true,
+                              body: JSON.stringify({
+                                kind: role.submitted
+                                  ? "submission"
+                                  : role.live
+                                    ? "feed"
+                                    : role.type === "Government"
+                                      ? "scheme"
+                                      : "catalogue",
+                              }),
+                            }).catch(() => {});
+                          }
+                    }
+                  >
                     {role.custom
                       ? "Open listing"
                       : role.type === "Government"
@@ -2055,6 +2090,12 @@ export default function Portal({
                 your city and search terms when you open their links. Afterclass
                 does not send your profile to employers or apply for you.
               </p>
+              {analytics && (
+                <p>
+                  We count page visits and clicks through to listings. These
+                  counts exclude your profile and the job link.
+                </p>
+              )}
               <p>
                 Never pay to interview or send one-time codes, banking PINs or
                 identity documents through unverified chats. Check the official

@@ -1,4 +1,4 @@
-export default {
+const config = {
   poweredByHeader: false,
   async headers() {
     return [
@@ -21,3 +21,14 @@ export default {
     ];
   },
 };
+
+const sentry = process.env.NEXT_PUBLIC_SENTRY_DSN
+  ? await import("@sentry/nextjs/config")
+  : null;
+export default sentry
+  ? sentry.withSentryConfig(config, {
+      telemetry: false,
+      silent: true,
+      sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+    })
+  : config;

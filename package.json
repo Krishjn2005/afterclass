@@ -15,9 +15,11 @@
     "prebuild": "node scripts/ocr.mjs"
   },
   "dependencies": {
+    "@sentry/nextjs": "11.29.0",
     "@simplewebauthn/browser": "^13",
     "@simplewebauthn/server": "^13",
     "@tesseract.js-data/eng": "1.0.0",
+    "@vercel/analytics": "2.0.1",
     "@vercel/blob": "latest",
     "html-to-text": "10.0.1",
     "ipaddr.js": "2.5.0",
