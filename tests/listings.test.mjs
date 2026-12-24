@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nearby, roles } from "../app/data.js";
+import { indiaDate, nearby, roles } from "../app/data.js";
 import {
+  activeListings,
+  watchIndiaDate,
   allCategories,
   searchListings,
   filters,
@@ -13,6 +15,62 @@ import {
   requestFeeds,
   feedStatus,
 } from "../app/listings.js";
+test("all catalogue deadlines expire at IST midnight, even with a stale copy from a board", () => {
+  const dated = roles.filter(lastDay);
+  assert.ok(dated.length);
+  for (const role of dated) {
+    const midnight = Date.parse(role.until + "T00:00:00+05:30");
+    const before = indiaDate(new Date(midnight - 1));
+    const after = indiaDate(new Date(midnight));
+    assert.equal(before, lastDay(role));
+    const duplicate = { url: role.url, live: true };
+    const visible = (date) =>
+      activeListings(roles, [duplicate], date, {}).filter(
+        (r) => r.url === role.url,
+      );
+    assert.deepEqual(visible(before), [role]);
+    assert.deepEqual(visible(after), []);
+  }
+});
+test("undated government portals stay available, as do active employer posts after an editorial cutoff", () => {
+  const paytm = roles.find((r) => r.id === "paytm");
+  const employerPost = { url: paytm.url, live: true };
+  const active = activeListings(roles, [employerPost], paytm.until, {});
+  assert.ok(active.includes(employerPost));
+  assert.ok(!active.includes(paytm));
+  for (const role of roles.filter((r) => r.type === "Government" && !r.until)) {
+    assert.ok(active.includes(role));
+  }
+});
+test("open, resumed and restored tabs switch dates at the IST boundary", (t) => {
+  const role = roles.find((r) => r.id === "vort");
+  const midnight = Date.parse(role.until + "T00:00:00+05:30");
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: midnight - 1 });
+  const page = new EventTarget();
+  page.document = new EventTarget();
+  const dates = [];
+  const stop = watchIndiaDate((day) => dates.push(day), page);
+  t.mock.timers.tick(1);
+  assert.deepEqual(dates, [lastDay(role), role.until]);
+  stop();
+  for (const [target, event] of [
+    [page, "pageshow"],
+    [page.document, "visibilitychange"],
+  ]) {
+    t.mock.timers.setTime(midnight - 1);
+    const seen = [];
+    const unsubscribe = watchIndiaDate((day) => seen.push(day), page);
+    // Advance wall time without running the midnight callback.
+    t.mock.timers.setTime(midnight);
+    target.dispatchEvent(new Event(event));
+    assert.deepEqual(seen, [lastDay(role), role.until]);
+    unsubscribe();
+    target.dispatchEvent(new Event(event));
+    t.mock.timers.tick(86400000);
+    assert.equal(seen.length, 2);
+  }
+  assert.equal(dates.length, 2);
+});
 test("monthly rankings ignore the top of a range and separate rates with other units", () => {
   const r = (id) => roles.find((x) => x.id === id);
   const a = sortListings(

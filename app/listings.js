@@ -183,6 +183,20 @@ export function canList(r, date, checks) {
   const state = checks[r.id] ?? "unknown";
   return state === "open" || (state === "unknown" && r.reviewedDate === date);
 }
+// All public views use the same list. Saved applications keep their history.
+export function activeListings(catalogue, jobs, date, checks) {
+  const active = catalogue.filter((r) => canList(r, date, checks));
+  const reserved = new Set(active.map((r) => r.url));
+  // A feed copy without a deadline must not bring back a closed listing.
+  // An editorial review cutoff alone does not mean the employer closed it.
+  for (const r of catalogue) {
+    if (lastDay(r) && !current(r, date)) reserved.add(r.url);
+  }
+  return [
+    ...active,
+    ...jobs.filter((r) => !reserved.has(r.url) && canList(r, date, checks)),
+  ];
+}
 export function nextChecks(previous, results) {
   return Object.fromEntries(
     Object.entries(results).map(([id, status]) => [
@@ -197,4 +211,26 @@ export function nextMidnightIST(now = new Date()) {
   return (
     Date.parse(indiaDate(now) + "T00:00:00+05:30") + 86400000 - now.getTime()
   );
+}
+
+export function watchIndiaDate(onDate, page = window) {
+  let timer;
+  function sync() {
+    clearTimeout(timer);
+    const now = new Date();
+    onDate(indiaDate(now));
+    timer = setTimeout(sync, nextMidnightIST(now));
+  }
+  function onVisibility() {
+    if (!page.document.hidden) sync();
+  }
+  sync();
+  // Mobile browsers can suspend timers or restore the previous day's page.
+  page.addEventListener("pageshow", sync);
+  page.document.addEventListener("visibilitychange", onVisibility);
+  return () => {
+    clearTimeout(timer);
+    page.removeEventListener("pageshow", sync);
+    page.document.removeEventListener("visibilitychange", onVisibility);
+  };
 }

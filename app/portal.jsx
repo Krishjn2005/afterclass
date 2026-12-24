@@ -50,9 +50,10 @@ import {
 } from "./data";
 import { passkey } from "./account";
 import {
+  activeListings,
   canList,
   nextChecks,
-  nextMidnightIST,
+  watchIndiaDate,
   feedStatus,
   requestFeeds,
   reviewLabel,
@@ -290,15 +291,7 @@ export default function Portal({ initial, initialChecks = {} }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => tell(""), 2900);
   }
-  useEffect(() => {
-    let timer;
-    function atMidnight() {
-      setDate(indiaDate());
-      timer = setTimeout(atMidnight, nextMidnightIST());
-    }
-    atMidnight();
-    return () => clearTimeout(timer);
-  }, []);
+  useEffect(() => watchIndiaDate(setDate), []);
   useEffect(() => {
     const projects = roles.filter(
       (r) => r.projectId && (!r.until || date < r.until),
@@ -553,12 +546,8 @@ export default function Portal({ initial, initialChecks = {} }) {
       <ArrowRight size={16} />
     </button>
   );
-  const candidates = [
-    ...roles,
-    ...feeds.jobs.filter(
-      (x) => !roles.some((r) => r.url === x.url && available(r)),
-    ),
-  ].filter((r) => available(r) && nearby(r, city));
+  const active = activeListings(roles, feeds.jobs, date, checks);
+  const candidates = active.filter((r) => nearby(r, city));
 
   const { matches: scoped, allCount } = searchListings(candidates, city, f, q);
   const matches = sortListings(scoped, order, data.profile);
@@ -580,7 +569,7 @@ export default function Portal({ initial, initialChecks = {} }) {
             ),
           )
       : page === 3
-        ? roles.filter((r) => r.type === "Government")
+        ? active.filter((r) => r.type === "Government")
         : matches;
   const grouped = page === 0 && order !== "Recommended";
   const groupsToShow = sections(
